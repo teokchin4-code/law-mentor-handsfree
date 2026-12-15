@@ -79,6 +79,8 @@ main{max-width:760px;margin:auto;padding:16px}
   <label>모델</label><div class="row"><select id="model" style="flex:1"></select><button id="loadModels">목록 새로고침</button></div>
   <label>읽는 속도 <span id="rateV"></span></label><input type="range" id="rate" min="0.8" max="1.6" step="0.1" value="1.1">
   <label>목소리</label><select id="voice"></select>
+  <label>용어 교정 사전 (한 줄에 하나, 틀린말=바른말)</label><textarea id="dict" rows="5" style="width:100%;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)" placeholder="제세자=제삼자"></textarea>
+  <p class="sub">읽어 줄 때와 내 말을 알아들을 때 모두 적용됩니다. 예: 음성 인식이 “공동 정범”을 “공동 점범”으로 받아 적으면 <b>공동 점범=공동정범</b>을 추가하세요.</p>
   <div class="row" style="margin-top:12px"><button class="pri" id="saveSet">저장</button><button id="testVoice">목소리 시험</button><span class="sub" id="setMsg"></span></div>
 </section>
 </main>
@@ -97,6 +99,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const clean=s=>s.replace(/[⺀-⻿⼀-⿟]/g,c=>c.normalize('NFKC')).replace(/[​-‍﻿]/g,'');
 const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem('hf_'+k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem('hf_'+k,JSON.stringify(v))}catch{}}};
+const DEF_DICT='제세자=제삼자\n제 세자=제삼자\n제3 자=제삼자\n상상적 경합=상상적경합';
 let topics=LS.get('topics',[]),wrong=LS.get('wrong',[]),cfg=LS.get('cfg',{key:'',model:'gemini-3.8-flash',rate:1.1,voice:''}),type='단답형';
 
 /* ---------- IndexedDB for book pages ---------- */
@@ -155,10 +158,10 @@ $('#files').onchange=async e=>{
 /* ---------- settings ---------- */
 function fillSet(){$('#key').value=cfg.key;$('#rate').value=cfg.rate;$('#rateV').textContent=cfg.rate+'배';
   const m=$('#model');if(!m.options.length)m.innerHTML=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'].map(x=>`<option>${x}</option>`).join('');if(![...m.options].some(o=>o.value===cfg.model))m.insertAdjacentHTML('afterbegin',`<option>${esc(cfg.model)}</option>`);m.value=cfg.model;
-  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||''}
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT}
 speechSynthesis.onvoiceschanged=fillSet;
 $('#rate').oninput=e=>$('#rateV').textContent=e.target.value+'배';
-$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';render()};
+$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value,dict:$('#dict').value};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';render()};
 $('#testVoice').onclick=()=>{cfg.rate=+$('#rate').value;cfg.voice=$('#voice').value;say('안녕하세요. 법률멘토입니다. 형법 제129조 제1항, 뇌물수수죄.')};
 $('#loadModels').onclick=async()=>{const k=$('#key').value.trim();if(!k){$('#setMsg').textContent='키를 먼저 넣어 주세요.';return}
   try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':k}});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);
@@ -169,7 +172,8 @@ $('#loadModels').onclick=async()=>{const k=$('#key').value.trim();if(!k){$('#set
 /* ---------- Gemini ---------- */
 const SYS=`당신은 법학 교수의 공부를 돕는 'AI 법률멘토'입니다. 주어진 [학습 범위] 자료를 근거로 답합니다.
 규칙: 1) 자료에 없는 내용은 "범위 밖 일반론"이라고 밝힌다. 2) 조문과 판례는 자료에 나온 것만 인용하고 사건번호를 지어내지 않는다. 3) 대법원 판례는 요약하지 말고 판시 문장을 원문 그대로 옮긴다. 4) 법적 근거는 조문마다 한두 줄로 빠짐없이 나열한다. 5) 화면용 글(written)은 "🎯 쟁점 / ✅·❌ 결론 / 📋 법적 근거 / ⚖️ 대법원 판례 / 💡 핵심 논리" 소제목을 쓰고 각 소제목 다음 줄에 내용을 쓴다.
-6) 음성용 글(spoken)은 운전 중 귀로 듣는 것이므로 기호·이모지·괄호·목록 없이 자연스러운 구어체 문장으로 쓰고, 甲乙丙丁은 갑, 을, 병, 정으로 쓴다. 판례는 "대법원 2019년 8월 29일 선고 2018도13792 전원합의체 판결" 처럼 읽기 좋게 말한다.`;
+6) 음성용 글(spoken)은 운전 중 귀로 듣는 것이므로 기호·이모지·괄호·목록 없이 자연스러운 구어체 문장으로 쓰고, 甲乙丙丁은 갑, 을, 병, 정으로 쓴다. 판례는 "대법원 2019년 8월 29일 선고 2018도13792 전원합의체 판결" 처럼 읽기 좋게 말한다. 법률용어는 정확한 표준 용어로 쓴다(예: 제3자뇌물수수죄는 "제삼자뇌물수수죄", 제129조는 "제백이십구조").
+7) 내 답은 음성 인식으로 받아 적은 것이라 법률용어가 비슷한 발음의 엉뚱한 말로 적혀 있을 수 있다. 발음이 비슷한 법률용어로 이해하고 채점하되, 오인식 때문에 감점하지 않는다.`;
 let srcCache={};
 async function source(t){if(srcCache[t.id])return srcCache[t.id];const b=await getBook(t.bookId);let s=b.pages.slice(t.from-1,t.to).join('\n');if(s.length>300000)s=s.slice(0,300000);return srcCache[t.id]=s}
 async function gem(t,prompt,history=[]){
@@ -188,7 +192,19 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ---------- speech ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-const forSpeech=s=>String(s||'').replace(/甲/g,'갑').replace(/乙/g,'을').replace(/丙/g,'병').replace(/丁/g,'정').replace(/[\u{1F300}-\u{1FAFF}☀-➿️]/gu,'').replace(/[*#〔〕\[\]()]/g,' ').replace(/→/g,', ');
+const D=['','일','이','삼','사','오','육','칠','팔','구'];
+function kn(n){n=+n;if(!n)return'영';let out='';const big=[[100000000,'억'],[10000,'만']];for(const[v,u]of big){if(n>=v){const q=Math.floor(n/v);out+=(v===10000&&q===1?'':kn(q))+u;n%=v}}
+  for(const[v,u]of[[1000,'천'],[100,'백'],[10,'십']]){const q=Math.floor(n/v);if(q){out+=(q>1?D[q]:'')+u;n%=v}}return out+D[n]}
+const digits=s=>s.split('').map(c=>c==='0'?'공':D[+c]).join('');
+function dictFix(t){const lines=(cfg.dict??DEF_DICT).split('\n');for(const l of lines){const i=l.indexOf('=');if(i<1)continue;const a=l.slice(0,i).trim(),b=l.slice(i+1).trim();if(a)t=t.split(a).join(b)}return t}
+function legalNums(t){
+  t=t.replace(/(\d{2,4})\s*([가-힣]{1,3})\s*(\d{2,6})(?=\s*(전원합의체|판결|결정|사건|호|\s|,|\.|\)|$))/g,(m,y,k,n)=>/^(다|도|두|마|그|스|므|후|누|카|헌가|헌마|헌바|헌라|가합|가단|나|노|고합|구합)$/.test(k)?`${kn(y)} ${k} ${kn(n)}`:m);
+  t=t.replace(/(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?/g,(m,y,mo,d)=>`${kn(y)}년 ${kn(mo)}월 ${kn(d)}일 `);
+  t=t.replace(/제\s*(\d+)\s*(조의|조|항|호|자|편|장|절|관|심|회|차)(\s*의?\s*)(\d+)?/g,(m,n,u,mid,n2)=>`제${kn(n)}${u}${n2?(u==='조의'?'':mid)+kn(n2):mid}`);
+  t=t.replace(/(\d+)\s*(심|인|명|개|원|년|월|일|분|점|쪽)/g,(m,n,u)=>kn(n)+u);
+  t=t.replace(/(\d+),(\d{3})/g,'$1$2').replace(/\d+/g,m=>kn(m));
+  return t}
+const forSpeech=s=>legalNums(dictFix(String(s||''))).replace(/甲/g,'갑').replace(/乙/g,'을').replace(/丙/g,'병').replace(/丁/g,'정').replace(/[\u{1F300}-\u{1FAFF}☀-➿️]/gu,'').replace(/[*#〔〕\[\]()]/g,' ').replace(/→/g,', ');
 let gen=0;
 function say(text){
   const g=++gen;
@@ -209,7 +225,7 @@ function listen(endSilence){
   return new Promise(res=>{
     let text='',interim='',done=false,timer=null,restarts=0;
     const deadline=setTimeout(()=>finish(),20000);
-    const finish=()=>{if(done)return;done=true;clearTimeout(timer);clearTimeout(deadline);try{rec&&rec.abort()}catch{}rec=null;res((text+' '+interim).replace(/\s+/g,' ').trim())};
+    const finish=()=>{if(done)return;done=true;clearTimeout(timer);clearTimeout(deadline);try{rec&&rec.abort()}catch{}rec=null;res(dictFix((text+' '+interim).replace(/\s+/g,' ').trim()))};
     const start=()=>{if(done||!running)return finish();
       const r=new SR();rec=r;r.lang='ko-KR';r.continuous=false;r.interimResults=true;r.maxAlternatives=1;
       r.onresult=e=>{interim='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)text+=x[0].transcript+' ';else interim+=x[0].transcript}
