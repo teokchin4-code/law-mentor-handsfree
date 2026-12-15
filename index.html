@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#6e1423">
+<title>법률멘토 핸즈프리</title>
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#131112);--ink:light-dark(#171416,#ece8e9);--mut:light-dark(#6b6468,#a69ea2);--line:light-dark(#e4dfe1,#2e292b);--panel:light-dark(#f6f4f5,#1c191a);--band:light-dark(#6e1423,#3f0c16);--acc:light-dark(#b3263b,#e0566b)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif}
+h1,h2{font-family:"Nanum Myeongjo",serif;line-height:1.15;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 16px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+input,select{font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg);width:100%}
+label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{background:var(--band);color:#fff;padding:16px 16px 0}
+header h1{font-size:28px}
+nav{display:flex;gap:4px;margin-top:10px;overflow-x:auto}
+nav button{background:transparent;border:0;color:#f1d9dd;border-radius:10px 10px 0 0;white-space:nowrap}
+nav button.on{background:var(--bg);color:var(--ink);font-weight:700}
+main{max-width:760px;margin:auto;padding:16px}
+.hide{display:none!important}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sub{color:var(--mut);font-size:14px}
+.warn{background:light-dark(#fff2d6,#3a2c0c);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:8px}
+.pv{background:var(--panel);border-radius:10px;padding:8px 10px;font-size:13px;white-space:pre-wrap;max-height:100px;overflow:auto;margin-top:6px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:6px}
+.seg button{flex:1;border:0;border-radius:0;padding:0 6px}
+.seg button.on{background:var(--ink);color:var(--bg);font-weight:700}
+#go{width:100%;min-height:96px;font-size:26px;margin-top:18px;border-radius:18px}
+/* drive screen */
+#drive{position:fixed;inset:0;background:#120b0d;color:#fff;display:flex;flex-direction:column;padding:20px;gap:14px;z-index:5}
+#dState{font-size:clamp(34px,9vw,60px);font-weight:700;font-family:"Nanum Myeongjo",serif}
+#dState.listen{color:#ff8a9b}
+#dTopic{color:#c9b9bd;font-size:16px}
+#dText{flex:1;overflow:auto;font-size:clamp(20px,5vw,26px);line-height:1.5;white-space:pre-wrap}
+#dHeard{font-size:20px;color:#ffd1d8;min-height:30px}
+#dStop{min-height:84px;font-size:24px;background:#b3263b;border:0;color:#fff;border-radius:18px}
+.msg{white-space:pre-wrap;font-size:15px}
+</style>
+</head>
+<body>
+<header><h1>법률멘토 핸즈프리</h1>
+<nav><button data-v="drive0" class="on">운전 모드</button><button data-v="lib">자료실</button><button data-v="wrong">오답노트</button><button data-v="set">설정</button></nav></header>
+<main>
+<section id="drive0">
+  <div id="needKey" class="warn hide">먼저 <b>설정</b>에서 Gemini API 키를 넣어 주세요.</div>
+  <div id="noSR" class="warn hide">이 브라우저는 음성 인식을 지원하지 않습니다. 안드로이드 크롬에서 열어 주세요.</div>
+  <label>주제</label><select id="dTopicSel"></select>
+  <label>문제 유형</label>
+  <div class="seg" id="seg"><button data-t="OX">OX</button><button data-t="단답형" class="on">단답형</button><button data-t="사례형">사례형</button><button data-t="논술형">논술형</button></div>
+  <label><input type="checkbox" id="useWrong" style="width:auto"> 오답노트 문제부터 다시 풀기</label>
+  <button class="pri" id="go">▶ 운전 모드 시작</button>
+  <div class="card"><b>말로 하는 명령</b>
+  <div class="sub">문제를 읽어 주면 바로 답을 말씀하세요. 길게 답할 때는 끝에 “이상”이라고 하시면 바로 채점합니다.<br>
+  “다음 문제” · “정답” · “다시” · “사례형으로 바꿔” · “뇌물죄로 문제 내줘” · “질문, 제3자뇌물수수죄 요건이 뭐야?” · “그만”</div></div>
+  <p class="sub">운전 중에는 화면을 보지 마시고, 출발 전에 시작해 두세요. 화면은 꺼지지 않게 유지됩니다.</p>
+</section>
+
+<section id="lib" class="hide">
+  <div class="row"><input type="file" id="files" accept="application/pdf,.pdf" multiple style="flex:1"></div>
+  <p class="sub">PDF는 이 휴대폰(브라우저) 안에만 저장됩니다. 40쪽 이하는 통째로 하나의 주제, 그보다 긴 교재는 페이지 범위로 주제를 만드세요.</p>
+  <div id="fprog"></div>
+  <h2 style="font-size:22px;margin-top:16px">주제</h2><div id="topicList"></div>
+  <h2 style="font-size:22px;margin-top:16px">교재</h2><div id="bookList"></div>
+</section>
+
+<section id="wrong" class="hide"><div id="wrongList"></div></section>
+
+<section id="set" class="hide">
+  <label>Gemini API 키</label><input id="key" type="password" placeholder="AIza…" autocomplete="off">
+  <p class="sub">aistudio.google.com 에서 무료로 발급받을 수 있습니다. 키는 이 브라우저에만 저장됩니다.</p>
+  <label>모델</label><div class="row"><select id="model" style="flex:1"></select><button id="loadModels">목록 새로고침</button></div>
+  <label>읽는 속도 <span id="rateV"></span></label><input type="range" id="rate" min="0.8" max="1.6" step="0.1" value="1.1">
+  <label>목소리</label><select id="voice"></select>
+  <div class="row" style="margin-top:12px"><button class="pri" id="saveSet">저장</button><button id="testVoice">목소리 시험</button><span class="sub" id="setMsg"></span></div>
+</section>
+</main>
+
+<div id="drive" class="hide">
+  <div id="dTopic"></div><div id="dState">준비</div><div id="dHeard"></div><div id="dText"></div>
+  <button id="dStop">■ 정지</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const clean=s=>s.replace(/[⺀-⻿⼀-⿟]/g,c=>c.normalize('NFKC')).replace(/[​-‍﻿]/g,'');
+const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem('hf_'+k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem('hf_'+k,JSON.stringify(v))}catch{}}};
+let topics=LS.get('topics',[]),wrong=LS.get('wrong',[]),cfg=LS.get('cfg',{key:'',model:'gemini-3.8-flash',rate:1.1,voice:''}),type='단답형';
+
+/* ---------- IndexedDB for book pages ---------- */
+const idb=new Promise((res,rej)=>{const r=indexedDB.open('hf',1);r.onupgradeneeded=()=>r.result.createObjectStore('books',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const tx=async(mode,fn)=>{const db=await idb;return new Promise((res,rej)=>{const t=db.transaction('books',mode),st=t.objectStore('books');const r=fn(st);t.oncomplete=()=>res(r?.result);t.onerror=()=>rej(t.error)})};
+const putBook=b=>tx('readwrite',s=>s.put(b));const getBook=id=>tx('readonly',s=>s.get(id));const allBooks=()=>tx('readonly',s=>s.getAll());const delBook=id=>tx('readwrite',s=>s.delete(id));
+
+/* ---------- tabs ---------- */
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));for(const id of['drive0','lib','wrong','set'])$('#'+id).classList.toggle('hide',id!==b.dataset.v);render()});
+$('#seg').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;type=b.dataset.t;$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
+
+/* ---------- render ---------- */
+async function render(){
+  $('#needKey').classList.toggle('hide',!!cfg.key);
+  $('#noSR').classList.toggle('hide',!!SR);
+  const sel=$('#dTopicSel'),cur=sel.value;
+  sel.innerHTML=topics.length?topics.map(t=>`<option value="${esc(t.id)}">${esc(t.title)}</option>`).join(''):'<option value="">자료실에서 PDF를 먼저 추가하세요</option>';
+  if(topics.some(t=>t.id===cur))sel.value=cur;
+  $('#topicList').innerHTML=topics.map(t=>`<div class="card row"><div style="flex:1"><b>${esc(t.title)}</b><div class="sub">${esc(t.bookTitle)} · PDF ${t.from}~${t.to}쪽</div></div><button data-dt="${esc(t.id)}">삭제</button></div>`).join('')||'<p class="sub">아직 주제가 없습니다.</p>';
+  const books=await allBooks();
+  $('#bookList').innerHTML=books.map(b=>`<div class="card"><div class="row"><div style="flex:1"><b>${esc(b.title)}</b><div class="sub">${b.pages.length}쪽</div></div><button data-db="${esc(b.id)}">삭제</button></div>
+   <div class="grid3"><div><label>시작 쪽(교재)</label><input type="number" inputmode="numeric" data-f></div><div><label>끝 쪽(교재)</label><input type="number" inputmode="numeric" data-z></div><div><label>보정(PDF−교재)</label><input type="number" inputmode="numeric" data-o value="${b.offset||0}"></div></div>
+   <label>주제명</label><div class="row"><input data-n style="flex:1" placeholder="예: 뇌물죄의 공동정범"><button class="pri" data-mk="${esc(b.id)}">주제 만들기</button></div><div class="pv hide" data-pv></div></div>`).join('')||'<p class="sub">아직 교재가 없습니다.</p>';
+  $('#wrongList').innerHTML=wrong.length?wrong.slice().reverse().map(w=>`<div class="card"><div class="sub">${esc(w.topicTitle)} · ${esc(w.quiz.type)} · ${esc(w.score||'')}</div><div class="msg">${esc(w.quiz.question)}</div><details><summary class="sub">내 답과 첨삭</summary><div class="pv">${esc(w.mine)}</div><div class="msg" style="margin-top:6px">${esc(w.feedback)}</div></details><button data-dw="${esc(w.id)}" style="margin-top:6px">삭제</button></div>`).join(''):'<p class="sub">60% 미만으로 채점된 문제가 여기에 모입니다.</p>';
+}
+$('#lib').addEventListener('input',async e=>{const c=e.target.closest('.card');if(!c||!c.querySelector('[data-mk]'))return;const b=await getBook(c.querySelector('[data-mk]').dataset.mk);const off=+c.querySelector('[data-o]').value||0,a=+c.querySelector('[data-f]').value,z=+c.querySelector('[data-z]').value||a,pv=c.querySelector('[data-pv]');if(!a){pv.classList.add('hide');return}pv.classList.remove('hide');const pa=a+off,pz=z+off;pv.textContent=pa<1||pz>b.pages.length||pz<pa?`범위 오류 (PDF ${pa}~${pz}쪽 / 전체 ${b.pages.length}쪽)`:`[${a}쪽 시작] ${(b.pages[pa-1]||'').slice(0,160)}\n…\n[${z}쪽 끝] …${(b.pages[pz-1]||'').slice(-160)}`});
+$('#lib').addEventListener('click',async e=>{
+  const dt=e.target.closest('[data-dt]'),db=e.target.closest('[data-db]'),mk=e.target.closest('[data-mk]');
+  if(dt){topics=topics.filter(t=>t.id!==dt.dataset.dt);LS.set('topics',topics);render()}
+  if(db){await delBook(db.dataset.db);topics=topics.filter(t=>t.bookId!==db.dataset.db);LS.set('topics',topics);render()}
+  if(mk){const c=mk.closest('.card'),b=await getBook(mk.dataset.mk);const off=+c.querySelector('[data-o]').value||0,a=+c.querySelector('[data-f]').value,z=+c.querySelector('[data-z]').value||a,n=c.querySelector('[data-n]').value.trim();const pa=a+off,pz=z+off;
+    if(!n||!a||pa<1||pz>b.pages.length||pz<pa){c.querySelector('[data-pv]').classList.remove('hide');c.querySelector('[data-pv]').textContent='주제명과 올바른 쪽 범위를 넣어 주세요.';return}
+    b.offset=off;await putBook(b);topics.push({id:uid(),title:n,bookId:b.id,bookTitle:b.title,from:pa,to:pz});LS.set('topics',topics);render()}
+});
+$('#wrongList').addEventListener('click',e=>{const d=e.target.closest('[data-dw]');if(d){wrong=wrong.filter(w=>w.id!==d.dataset.dw);LS.set('wrong',wrong);render()}});
+
+/* ---------- PDF ---------- */
+async function pageText(doc,i){const p=await doc.getPage(i);const tc=await p.getTextContent();let s='',y=null;for(const it of tc.items){const ny=it.transform?.[5];if(y!==null&&ny!==undefined&&Math.abs(ny-y)>2&&!s.endsWith('\n'))s+='\n';s+=it.str;if(it.hasEOL)s+='\n';if(ny!==undefined)y=ny}return clean(s).trim()}
+$('#files').onchange=async e=>{
+  if(!window.pdfjsLib){$('#fprog').innerHTML='<div class="warn">PDF 읽기 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div>';return}
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  for(const f of e.target.files){
+    $('#fprog').textContent=f.name+' 읽는 중…';
+    try{const doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false,useSystemFonts:true}).promise;const pages=[];
+      for(let i=1;i<=doc.numPages;i++){pages.push(await pageText(doc,i));$('#fprog').textContent=`${f.name} ${i}/${doc.numPages}쪽`}
+      const title=f.name.replace(/\.pdf$/i,'').replace(/\s*-\s*Google Docs\s*$/i,'').replace(/_/g,' ').trim(),id=uid();
+      await putBook({id,title,pages,offset:0});
+      if(pages.length<=40){topics.push({id:uid(),title,bookId:id,bookTitle:title,from:1,to:pages.length});LS.set('topics',topics)}
+      const empty=pages.filter(p=>p.length<30).length;
+      $('#fprog').innerHTML=`<div class="sub">${esc(title)} 저장 완료 (${pages.length}쪽)</div>${empty>pages.length/2?'<div class="warn">글자를 거의 읽지 못했습니다. 스캔본 PDF는 이 앱에서 쓸 수 없습니다.</div>':''}`;
+    }catch(err){$('#fprog').innerHTML=`<div class="warn">${esc(f.name)}: 읽지 못했습니다 (${esc(err.message||err)})</div>`}
+  }
+  e.target.value='';render();
+};
+
+/* ---------- settings ---------- */
+function fillSet(){$('#key').value=cfg.key;$('#rate').value=cfg.rate;$('#rateV').textContent=cfg.rate+'배';
+  const m=$('#model');if(!m.options.length)m.innerHTML=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'].map(x=>`<option>${x}</option>`).join('');if(![...m.options].some(o=>o.value===cfg.model))m.insertAdjacentHTML('afterbegin',`<option>${esc(cfg.model)}</option>`);m.value=cfg.model;
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||''}
+speechSynthesis.onvoiceschanged=fillSet;
+$('#rate').oninput=e=>$('#rateV').textContent=e.target.value+'배';
+$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';render()};
+$('#testVoice').onclick=()=>{cfg.rate=+$('#rate').value;cfg.voice=$('#voice').value;say('안녕하세요. 법률멘토입니다. 형법 제129조 제1항, 뇌물수수죄.')};
+$('#loadModels').onclick=async()=>{const k=$('#key').value.trim();if(!k){$('#setMsg').textContent='키를 먼저 넣어 주세요.';return}
+  try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':k}});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);
+    const ms=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')&&/gemini/.test(m.name)&&!/(image|tts|live|embed|transcribe)/.test(m.name)).map(m=>m.name.replace('models/',''));
+    $('#model').innerHTML=ms.map(x=>`<option>${esc(x)}</option>`).join('');if(ms.includes(cfg.model))$('#model').value=cfg.model;$('#setMsg').textContent=`모델 ${ms.length}개를 불러왔습니다. 키가 정상입니다.`}
+  catch(err){$('#setMsg').textContent='확인 실패: '+err.message}};
+
+/* ---------- Gemini ---------- */
+const SYS=`당신은 법학 교수의 공부를 돕는 'AI 법률멘토'입니다. 주어진 [학습 범위] 자료를 근거로 답합니다.
+규칙: 1) 자료에 없는 내용은 "범위 밖 일반론"이라고 밝힌다. 2) 조문과 판례는 자료에 나온 것만 인용하고 사건번호를 지어내지 않는다. 3) 대법원 판례는 요약하지 말고 판시 문장을 원문 그대로 옮긴다. 4) 법적 근거는 조문마다 한두 줄로 빠짐없이 나열한다. 5) 화면용 글(written)은 "🎯 쟁점 / ✅·❌ 결론 / 📋 법적 근거 / ⚖️ 대법원 판례 / 💡 핵심 논리" 소제목을 쓰고 각 소제목 다음 줄에 내용을 쓴다.
+6) 음성용 글(spoken)은 운전 중 귀로 듣는 것이므로 기호·이모지·괄호·목록 없이 자연스러운 구어체 문장으로 쓰고, 甲乙丙丁은 갑, 을, 병, 정으로 쓴다. 판례는 "대법원 2019년 8월 29일 선고 2018도13792 전원합의체 판결" 처럼 읽기 좋게 말한다.`;
+let srcCache={};
+async function source(t){if(srcCache[t.id])return srcCache[t.id];const b=await getBook(t.bookId);let s=b.pages.slice(t.from-1,t.to).join('\n');if(s.length>300000)s=s.slice(0,300000);return srcCache[t.id]=s}
+async function gem(t,prompt,history=[]){
+  const src=await source(t);
+  const body={systemInstruction:{parts:[{text:SYS+`\n\n[학습 범위: ${t.title}]\n<<<\n${src}\n>>>`}]},contents:[...history,{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.7}};
+  for(let a=0;a<2;a++){
+    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify(body),signal:ctl?.signal});
+    const j=await r.json().catch(()=>({}));
+    if(r.status===429||r.status===503){if(a===0){await sleep(4000);continue}throw new Error(r.status===429?'Gemini 사용 한도에 걸렸습니다':'Gemini 서버가 바쁩니다')}
+    if(!r.ok)throw new Error(j.error?.message||('오류 '+r.status));
+    const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+    const i=txt.indexOf('{'),k=txt.lastIndexOf('}');return JSON.parse(txt.slice(i,k+1));
+  }
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ---------- speech ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const forSpeech=s=>String(s||'').replace(/甲/g,'갑').replace(/乙/g,'을').replace(/丙/g,'병').replace(/丁/g,'정').replace(/[\u{1F300}-\u{1FAFF}☀-➿️]/gu,'').replace(/[*#〔〕\[\]()]/g,' ').replace(/→/g,', ');
+let gen=0;
+function say(text){
+  const g=++gen;
+  return new Promise(res=>{
+    speechSynthesis.cancel();
+    const parts=forSpeech(text).split(/(?<=[.?!다요죠]\s)|\n+/).map(s=>s.trim()).filter(Boolean),chunks=[];
+    for(const p of parts){if(chunks.length&&(chunks[chunks.length-1]+' '+p).length<180)chunks[chunks.length-1]+=' '+p;else chunks.push(p)}
+    const v=speechSynthesis.getVoices().find(x=>x.name===cfg.voice)||speechSynthesis.getVoices().find(x=>x.lang.startsWith('ko'));
+    let i=0;const next=()=>{if(i>=chunks.length||g!==gen){res();return}
+      const u=new SpeechSynthesisUtterance(chunks[i++]);u.lang='ko-KR';if(v)u.voice=v;u.rate=cfg.rate||1.1;
+      let done=false;const fin=()=>{if(done)return;done=true;clearTimeout(tm);next()};
+      const tm=setTimeout(fin,(u.text.length*260)/(u.rate)+4000);u.onend=fin;u.onerror=fin;speechSynthesis.speak(u)};
+    next();
+  });
+}
+let rec=null;
+function listen(endSilence){
+  return new Promise(res=>{
+    let text='',interim='',done=false,timer=null,restarts=0;
+    const deadline=setTimeout(()=>finish(),20000);
+    const finish=()=>{if(done)return;done=true;clearTimeout(timer);clearTimeout(deadline);try{rec&&rec.abort()}catch{}rec=null;res((text+' '+interim).replace(/\s+/g,' ').trim())};
+    const start=()=>{if(done||!running)return finish();
+      const r=new SR();rec=r;r.lang='ko-KR';r.continuous=false;r.interimResults=true;r.maxAlternatives=1;
+      r.onresult=e=>{interim='';for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)text+=x[0].transcript+' ';else interim+=x[0].transcript}
+        $('#dHeard').textContent='“'+(text+interim).trim()+'”';clearTimeout(deadline);clearTimeout(timer);
+        timer=setTimeout(finish,/(이상|이상입니다|제출|끝)\s*$/.test((text+interim).trim())?400:endSilence)};
+      r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){fatal('마이크 권한이 없습니다. 크롬 주소창의 자물쇠 아이콘에서 마이크를 허용해 주세요.');finish()}};
+      r.onend=()=>{if(done)return;if(++restarts>200)return finish();setTimeout(start,120)};
+      try{r.start()}catch{setTimeout(start,300)}
+    };
+    start();
+  });
+}
+
+/* ---------- drive loop ---------- */
+let running=false,driving=false,ctl=null,wake=null,topic=null,quiz=null,lastSpoken='',history=[],wrongQueue=[];
+function state(s,cls){$('#dState').textContent=s;$('#dState').className=cls||''}
+function show(t){$('#dText').textContent=t}
+async function speakShow(spoken,written){lastSpoken=spoken;show(written||spoken);state('🔊 읽는 중');await say(spoken)}
+function fatal(msg){running=false;state('멈춤');show(msg);speechSynthesis.cancel()}
+$('#go').onclick=async()=>{
+  if(!cfg.key)return alert('설정에서 Gemini API 키를 넣어 주세요.');
+  if(!SR)return alert('이 브라우저는 음성 인식을 지원하지 않습니다.');
+  topic=topics.find(t=>t.id===$('#dTopicSel').value);if(!topic)return alert('자료실에서 주제를 먼저 만들어 주세요.');
+  running=true;driving=true;ctl=new AbortController();quiz=null;history=[];
+  wrongQueue=$('#useWrong').checked?wrong.filter(w=>w.topicId===topic.id).map(w=>w.quiz):[];
+  $('#drive').classList.remove('hide');$('#dTopic').textContent=`${topic.title} · ${type}`;$('#dHeard').textContent='';
+  // 첫 발화는 클릭 직후 바로 시작해야 안드로이드에서 소리가 남
+  const first=speakShow(`${topic.title}, ${type} 문제를 시작합니다. 다음 문제, 정답, 다시, 질문, 그만이라고 말씀하실 수 있습니다.`);
+  try{wake=await navigator.wakeLock?.request('screen')}catch{}
+  await first;
+  await nextQuestion();
+  let silent=0;
+  while(running){
+    state('🎤 듣는 중','listen');$('#dHeard').textContent='';
+    const heard=await listen(quiz&&/사례|논술/.test(quiz.type)?6000:2200);
+    if(!running)break;
+    if(!heard){if(++silent>=3){await speakShow('응답이 없어 잠시 멈춥니다. 다시 하시려면 화면에서 시작을 눌러 주세요.');stopDrive();break}continue}
+    silent=0;
+    try{await handle(heard)}catch(err){if(!running)break;await speakShow('오류가 났습니다. '+(err.message||'')+'. 다시 말씀해 주세요.')}
+  }
+};
+function stopDrive(){gen++;running=false;driving=false;ctl?.abort();speechSynthesis.cancel();try{rec&&rec.abort()}catch{}try{wake?.release()}catch{}$('#drive').classList.add('hide');render()}
+$('#dStop').onclick=stopDrive;
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&driving){try{wake=await navigator.wakeLock?.request('screen')}catch{}}});
+
+async function nextQuestion(focus=''){
+  if(wrongQueue.length&&!focus){quiz={...wrongQueue.shift(),retry:true};await speakShow('오답노트 문제입니다. '+quiz.spoken_question,`[${quiz.type} · 다시 풀기]\n${quiz.question}`);return}
+  state('🤔 문제 만드는 중');show('');
+  const spec={OX:'명제 하나를 제시하고 O/X로 답하게 한다. answer는 "O" 또는 "X". points 1.',단답형:'조문, 판례 결론, 요건, 효과를 한 단어나 한 문장으로 답하게 한다. points 2~5.',사례형:'짧은 사실관계와 설문 하나. 운전 중 귀로 들을 수 있게 사실관계를 5문장 이내로. points 20~30.',논술형:'핵심 논점 하나를 서술하게 한다. points 25.'}[type];
+  const q=await gem(topic,`[학습 범위] 안에서 ${type} 문제 1개를 출제하라. ${spec}${focus?` 세부 주제: ${focus}.`:''} 이미 낸 문제와 겹치지 말 것: ${history.filter(h=>h.q).slice(-6).map(h=>h.q.slice(0,50)).join(' / ')}
+JSON만 출력: {"question":"화면용 문제","spoken_question":"음성용 문제(구어체)","answer":"정답 요지","keyIssues":["…"],"points":숫자,"modelAnswer":"화면용 모범답안(소제목 형식, 판례 원문 그대로)","spoken_answer":"음성용 정답 해설 3~5문장"}`);
+  quiz={...q,type};history.push({q:q.question});
+  await speakShow(`${type} 문제입니다. ${q.spoken_question||q.question}`,`[${type}${q.points?` · ${q.points}점`:''}]\n${q.question}`);
+}
+async function handle(heard){
+  const s=heard.replace(/\s+/g,'');
+  if(/^(그만|종료|멈춰|정지|끝내)/.test(s)&&s.length<10){await speakShow('수고하셨습니다. 종료합니다.');stopDrive();return}
+  if(/^다시(읽어|말해|한번)?/.test(s)&&s.length<10){await speakShow(lastSpoken);return}
+  const tm=heard.match(/(오\s*엑스|OX|단답|사례|논술)/i);
+  if(tm&&/(바꿔|문제|으로|로)/.test(s)&&s.length<40){type={단답:'단답형',사례:'사례형',논술:'논술형'}[tm[1]]||'OX';$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===type));$('#dTopic').textContent=`${topic.title} · ${type}`;}
+  if(/^(다음|넘어가|패스|다른문제)/.test(s)&&s.length<12||tm&&/(바꿔|문제)/.test(s)&&s.length<40){if(quiz&&!quiz.answered)saveWrong(quiz,'(넘어감)','넘어간 문제',`0 / ${quiz.points||''}`);await nextQuestion();return}
+  const fm=heard.match(/^(.+?)(?:에\s*대해서?|에\s*관해서?|관련해서?|로|으로)?\s*문제\s*(?:좀|하나)?\s*(?:내|출제|만들)/);
+  if(fm&&!tm&&s.length<50){await nextQuestion(fm[1].trim());return}
+  if(quiz&&!quiz.answered&&/^(정답|답알려|답이뭐|모르겠)/.test(s)&&s.length<15){quiz.answered=true;saveWrong(quiz,'(정답 보기)',quiz.modelAnswer||quiz.answer,`0 / ${quiz.points||''}`);await speakShow(`정답입니다. ${quiz.spoken_answer||quiz.answer} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`정답·해설\n\n${quiz.modelAnswer||quiz.answer}`);return}
+  if(/^질문/.test(s)||!quiz||quiz.answered){await ask(heard.replace(/^\s*질문\s*[,.]?\s*/,''));return}
+  await grade(heard);
+}
+async function ask(qs){
+  state('🤔 생각하는 중');show('“'+qs+'”');
+  const r=await gem(topic,`질문: ${qs}\nJSON만 출력: {"written":"화면용 답변(소제목 형식)","spoken":"음성용 답변 4~8문장"}`);
+  await speakShow((r.spoken||r.written)+' 다른 질문이나 다음 문제를 말씀하세요.',r.written);
+}
+async function grade(ans){
+  let a=ans.replace(/[\s,.]*(이상입니다|이상|제출|끝)[\s.]*$/,'');
+  if(quiz.type==='OX'){a=a.replace(/^(오|맞(아|다|습니다|아요)|옳(다|습니다)|그렇다)/,'O').replace(/^(엑스|틀(려|리다|립니다|려요)|아니다)/,'X')}
+  state('🤔 채점 중');show('내 답: '+a);
+  const r=await gem(topic,`다음 문제에 대한 내 답을 채점하고 부족한 부분을 지적하라.
+[문제] ${quiz.question}
+[정답 요지] ${quiz.answer}
+[채점 쟁점] ${(quiz.keyIssues||[]).join(' / ')}
+[모범답안] ${quiz.modelAnswer||''}
+[내 답(음성 인식이라 오타가 있을 수 있음)] ${a}
+JSON만 출력: {"score":숫자,"total":${quiz.points||10},"written":"화면용 첨삭: 점수, 잘한 점, 지적 사항(누락 쟁점·조문·판례), 모범답안, 법적 근거, 대법원 판례 원문, 핵심 논리","spoken":"음성용 첨삭 4~8문장: 점수, 맞은 부분, 빠진 쟁점과 정확한 조문·판례"}`);
+  quiz.answered=true;
+  const pct=(+r.score||0)/(+r.total||quiz.points||10);
+  if(pct<.6)saveWrong(quiz,a,r.written,`${r.score} / ${r.total}`);else if(quiz.retry){wrong=wrong.filter(w=>w.quiz.question!==quiz.question);LS.set('wrong',wrong)}
+  await speakShow(`${r.total}점 만점에 ${r.score}점입니다. ${r.spoken} 다음 문제를 원하시면 다음, 궁금한 점은 질문이라고 말씀하세요.`,r.written);
+}
+function saveWrong(q,mine,feedback,score){const{answered,retry,...quiz}=q;wrong=wrong.filter(w=>w.quiz.question!==quiz.question);wrong.push({id:uid(),topicId:topic.id,topicTitle:topic.title,quiz,mine,feedback,score,t:Date.now()});LS.set('wrong',wrong)}
+
+fillSet();render();
+}
+</script>
+</body>
+</html>
