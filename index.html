@@ -118,7 +118,7 @@ async function render(){
   $('#topicList').innerHTML=topics.map(t=>`<div class="card row"><div style="flex:1"><b>${esc(t.title)}</b><div class="sub">${esc(t.bookTitle)} · PDF ${t.from}~${t.to}쪽</div></div><button data-dt="${esc(t.id)}">삭제</button></div>`).join('')||'<p class="sub">아직 주제가 없습니다.</p>';
   const books=await allBooks();
   $('#bookList').innerHTML=books.map(b=>`<div class="card"><div class="row"><div style="flex:1"><b>${esc(b.title)}</b><div class="sub">${b.pages.length}쪽</div></div><button data-db="${esc(b.id)}">삭제</button></div>
-   <div class="grid3"><div><label>시작 쪽(교재)</label><input type="number" inputmode="numeric" data-f></div><div><label>끝 쪽(교재)</label><input type="number" inputmode="numeric" data-z></div><div><label>보정(PDF−교재)</label><input type="number" inputmode="numeric" data-o value="${b.offset||0}"></div></div>
+   <div class="grid3"><div><label>시작 쪽(교재)</label><input type="number" inputmode="numeric" data-f value="1"></div><div><label>끝 쪽(교재)</label><input type="number" inputmode="numeric" data-z value="${b.pages.length}"></div><div><label>보정(PDF−교재)</label><input type="number" inputmode="numeric" data-o value="${b.offset||0}"></div></div>
    <label>주제명</label><div class="row"><input data-n style="flex:1" placeholder="예: 뇌물죄의 공동정범"><button class="pri" data-mk="${esc(b.id)}">주제 만들기</button></div><div class="pv hide" data-pv></div></div>`).join('')||'<p class="sub">아직 교재가 없습니다.</p>';
   $('#wrongList').innerHTML=wrong.length?wrong.slice().reverse().map(w=>`<div class="card"><div class="sub">${esc(w.topicTitle)} · ${esc(w.quiz.type)} · ${esc(w.score||'')}</div><div class="msg">${esc(w.quiz.question)}</div><details><summary class="sub">내 답과 첨삭</summary><div class="pv">${esc(w.mine)}</div><div class="msg" style="margin-top:6px">${esc(w.feedback)}</div></details><button data-dw="${esc(w.id)}" style="margin-top:6px">삭제</button></div>`).join(''):'<p class="sub">60% 미만으로 채점된 문제가 여기에 모입니다.</p>';
 }
@@ -128,7 +128,7 @@ $('#lib').addEventListener('click',async e=>{
   if(dt){topics=topics.filter(t=>t.id!==dt.dataset.dt);LS.set('topics',topics);render()}
   if(db){await delBook(db.dataset.db);topics=topics.filter(t=>t.bookId!==db.dataset.db);LS.set('topics',topics);render()}
   if(mk){const c=mk.closest('.card'),b=await getBook(mk.dataset.mk);const off=+c.querySelector('[data-o]').value||0,a=+c.querySelector('[data-f]').value,z=+c.querySelector('[data-z]').value||a,n=c.querySelector('[data-n]').value.trim();const pa=a+off,pz=z+off;
-    if(!n||!a||pa<1||pz>b.pages.length||pz<pa){c.querySelector('[data-pv]').classList.remove('hide');c.querySelector('[data-pv]').textContent='주제명과 올바른 쪽 범위를 넣어 주세요.';return}
+    if(!n||!a||pa<1||pz>b.pages.length||pz<pa){c.querySelector('[data-pv]').classList.remove('hide');c.querySelector('[data-pv]').textContent=n?`쪽 범위가 맞지 않습니다. 위의 시작 쪽·끝 쪽 칸에 1~${b.pages.length} 사이 숫자를 넣어 주세요 (보정은 보통 0).`:'주제명을 넣어 주세요.';return}
     b.offset=off;await putBook(b);topics.push({id:uid(),title:n,bookId:b.id,bookTitle:b.title,from:pa,to:pz});LS.set('topics',topics);render()}
 });
 $('#wrongList').addEventListener('click',e=>{const d=e.target.closest('[data-dw]');if(d){wrong=wrong.filter(w=>w.id!==d.dataset.dw);LS.set('wrong',wrong);render()}});
