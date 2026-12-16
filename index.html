@@ -65,8 +65,13 @@ main{max-width:760px;margin:auto;padding:16px}
 </section>
 
 <section id="lib" class="hide">
-  <div class="row"><input type="file" id="files" accept="application/pdf,.pdf" multiple style="flex:1"></div>
-  <p class="sub">PDF는 이 휴대폰(브라우저) 안에만 저장됩니다. 40쪽 이하는 통째로 하나의 주제, 그보다 긴 교재는 페이지 범위로 주제를 만드세요.</p>
+  <div class="row"><input type="file" id="files" accept="application/pdf,.pdf,.docx,.txt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" multiple style="flex:1"></div>
+  <p class="sub">PDF·Word(.docx)·텍스트(.txt) 파일을 올릴 수 있습니다. 자료는 이 휴대폰(브라우저) 안에만 저장됩니다. 40쪽 이하는 통째로 하나의 주제, 그보다 긴 교재는 페이지 범위로 주제를 만드세요.</p>
+  <details class="card"><summary><b>구글 닥스 내용 붙여 넣기</b></summary>
+  <p class="sub">구글 닥스에서 전체 선택(PC: Ctrl+A, 휴대폰: 길게 눌러 "모두 선택") 후 복사해 아래에 붙여 넣으세요. 약 2,000자를 1쪽으로 나눠 저장합니다.</p>
+  <label>제목</label><input id="pTitle" placeholder="예: 사례 14 건축허가 관련 뇌물수수와 사기죄">
+  <label>내용</label><textarea id="pText" rows="8" style="width:100%;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)"></textarea>
+  <button class="pri" id="pSave" style="margin-top:8px">붙여 넣은 내용 저장</button></details>
   <div id="fprog"></div>
   <h2 style="font-size:22px;margin-top:16px">주제</h2><div id="topicList"></div>
   <h2 style="font-size:22px;margin-top:16px">교재</h2><div id="bookList"></div>
@@ -173,10 +178,21 @@ $('#wrongList').addEventListener('click',e=>{const d=e.target.closest('[data-dw]
 
 /* ---------- PDF ---------- */
 async function pageText(doc,i){const p=await doc.getPage(i);const tc=await p.getTextContent();let s='',y=null;for(const it of tc.items){const ny=it.transform?.[5];if(y!==null&&ny!==undefined&&Math.abs(ny-y)>2&&!s.endsWith('\n'))s+='\n';s+=it.str;if(it.hasEOL)s+='\n';if(ny!==undefined)y=ny}return clean(s).trim()}
+function splitPages(text){const t=clean(text).replace(/\r/g,'').trim();const out=[];let cur='';for(const para of t.split(/\n/)){if(cur.length+para.length>2000&&cur){out.push(cur.trim());cur=''}cur+=para+'\n';while(cur.length>3000){out.push(cur.slice(0,2000));cur=cur.slice(2000)}}if(cur.trim())out.push(cur.trim());return out}
+async function saveText(title,text){const pages=splitPages(text);if(!pages.length)throw new Error('내용이 비어 있습니다');const id=uid();await putBook({id,title,pages,offset:0});if(pages.length<=40){topics.push({id:uid(),title,bookId:id,bookTitle:title,from:1,to:pages.length});LS.set('topics',topics)}return pages.length}
+function loadMammoth(){return window.mammoth?Promise.resolve():new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='mammoth.browser.min.js';sc.onload=res;sc.onerror=()=>rej(new Error('Word 읽기 도구를 불러오지 못했습니다'));document.head.append(sc)})}
+$('#pSave').onclick=async()=>{const title=$('#pTitle').value.trim()||'붙여 넣은 자료',text=$('#pText').value;
+  try{const n=await saveText(title,text);$('#pText').value='';$('#pTitle').value='';$('#fprog').innerHTML=`<div class="sub">${esc(title)} 저장 완료 (${n}쪽)</div>`;render()}catch(err){$('#fprog').innerHTML=`<div class="warn">${esc(err.message)}</div>`}};
 $('#files').onchange=async e=>{
+  const all=[...e.target.files],docs=all.filter(f=>/\.(docx|txt)$/i.test(f.name));
+  for(const f of docs){$('#fprog').textContent=f.name+' 읽는 중…';
+    try{let text;if(/\.txt$/i.test(f.name))text=await f.text();else{await loadMammoth();text=(await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()})).value}
+      const title=f.name.replace(/\.(docx|txt)$/i,'').replace(/_/g,' ').trim();const n=await saveText(title,text);$('#fprog').innerHTML=`<div class="sub">${esc(title)} 저장 완료 (${n}쪽)</div>`}
+    catch(err){$('#fprog').innerHTML=`<div class="warn">${esc(f.name)}: 읽지 못했습니다 (${esc(err.message||err)})</div>`}}
+  if(!all.some(f=>!/\.(docx|txt)$/i.test(f.name))){e.target.value='';render();return}
   if(!window.pdfjsLib){$('#fprog').innerHTML='<div class="warn">PDF 읽기 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div>';return}
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  for(const f of e.target.files){
+  for(const f of all.filter(f=>!/\.(docx|txt)$/i.test(f.name))){
     $('#fprog').textContent=f.name+' 읽는 중…';
     try{const doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer()),isEvalSupported:false,useSystemFonts:true}).promise;const pages=[];
       for(let i=1;i<=doc.numPages;i++){pages.push(await pageText(doc,i));$('#fprog').textContent=`${f.name} ${i}/${doc.numPages}쪽`}
