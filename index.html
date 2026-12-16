@@ -60,7 +60,7 @@ main{max-width:760px;margin:auto;padding:16px}
   <button class="pri" id="go">▶ 운전 모드 시작</button>
   <div class="card"><b>말로 하는 명령</b>
   <div class="sub">문제를 읽어 주면 바로 답을 말씀하세요. 길게 답할 때는 끝에 “이상”이라고 하시면 바로 채점합니다.<br>
-  “다음 문제” · “정답” · “다시” · “사례형으로 바꿔” · “뇌물죄로 문제 내줘” · “질문, 제3자뇌물수수죄 요건이 뭐야?” · “그만”</div></div>
+  “다음 문제” · “정답” · “다시” · “모범답안” · “AI 첨삭” · “사례형으로 바꿔” · “뇌물죄로 문제 내줘” · “질문, 제3자뇌물수수죄 요건이 뭐야?” · “그만”</div></div>
   <p class="sub">운전 중에는 화면을 보지 마시고, 출발 전에 시작해 두세요. 화면은 꺼지지 않게 유지됩니다.</p>
 </section>
 
@@ -82,6 +82,8 @@ main{max-width:760px;margin:auto;padding:16px}
   <div id="bStats"></div>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:16px"><input type="checkbox" id="bAI" style="width:auto"> 단답형이 앱 채점으로 틀리면 AI로 한 번 더 확인 (1회 호출)</label>
   <p class="sub" style="margin:0">음성 인식이 단어를 잘못 받아 적어 억울하게 틀리는 경우를 줄여 줍니다.</p>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:16px"><input type="checkbox" id="bFree" style="width:auto"> 사례형·논술형은 무료 자가 점검으로 채점 (0원)</label>
+  <p class="sub" style="margin:0">답안에 쟁점별 핵심어가 들어 있는지 앱이 대조해 빠진 쟁점을 알려 주고 모범답안을 읽어 줍니다. 정밀 첨삭이 필요하면 채점 뒤 “AI 첨삭”이라고 말씀하세요(1회 호출).</p>
 </section>
 
 <section id="wrong" class="hide"><div id="wrongList"></div></section>
@@ -129,13 +131,14 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.query
 $('#seg').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;type=b.dataset.t;$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()};
 $('#dTopicSel').onchange=()=>render();$('#bTopic').onchange=()=>renderBank();
 $('#bAI').onchange=e=>{cfg.bankAI=e.target.checked;LS.set('cfg',cfg)};
+$('#bFree').onchange=e=>{cfg.freeEssay=e.target.checked;LS.set('cfg',cfg)};
 $('#useBank').checked=LS.get('useBank',true);$('#useBank').onchange=e=>LS.set('useBank',e.target.checked);
 
 /* ---------- render ---------- */
 function bankFor(tid,ty){return bank.filter(b=>b.topicId===tid&&(!ty||b.type===ty))}
 function renderBank(){
   const sel=$('#bTopic'),cur=sel.value;sel.innerHTML=topics.map(t=>`<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')||'<option value="">자료실에서 PDF를 먼저 추가하세요</option>';if(topics.some(t=>t.id===cur))sel.value=cur;
-  const tid=sel.value;$('#bAI').checked=!!cfg.bankAI;
+  const tid=sel.value;$('#bAI').checked=!!cfg.bankAI;$('#bFree').checked=cfg.freeEssay!==false;
   $('#bStats').innerHTML=tid?['OX','단답형','사례형','논술형'].map(ty=>{const xs=bankFor(tid,ty);if(!xs.length)return'';const seen=xs.filter(x=>x.seen).length,ok=xs.reduce((a,x)=>a+(x.ok||0),0),tries=xs.reduce((a,x)=>a+(x.seen||0),0);
     return`<div class="card"><div class="row"><b style="flex:1">${ty} ${xs.length}문제</b><span class="sub">푼 문제 ${seen} · 정답률 ${tries?Math.round(ok/tries*100):0}%</span><button data-bclr="${ty}">비우기</button></div><details><summary class="sub">문제 보기</summary>${xs.map(x=>`<div class="pv">${esc(x.question)}\n→ ${esc(x.answer)}</div>`).join('')}</details></div>`}).join('')||'<p class="sub">이 주제의 문제은행이 비어 있습니다.</p>':'';
 }
@@ -235,7 +238,7 @@ $('#bMake').onclick=async()=>{
     while(left>0){const n=Math.min(per,left);$('#bProg').textContent=`${ty} 만드는 중… (이번에 ${made}문제 저장)`;
       const exist=bankFor(t.id,ty).slice(-40).map(x=>x.question.slice(0,40)).join(' / ');
       const r=await gem(t,`[학습 범위] 안에서 ${ty} 문제 ${n}개를 출제하라. ${SPEC[ty]} 범위의 여러 쟁점을 고르게 다룬다.${focus?` 세부 주제: ${focus}.`:''}${exist?` 이미 있는 문제와 겹치지 말 것: ${exist}`:''}
-JSON만 출력: {"items":[{"question":"화면용 문제","spoken_question":"음성용 문제(구어체)","answer":"정답 요지(단답형은 정답 단어나 구)","accept":["앱 채점용으로 정답으로 인정할 표현 3~8개: 띄어쓰기·약칭·조문 번호 표기 변형 포함(OX는 빈 배열)"],"keywords":["단답형 핵심어 1~3개"],"keyIssues":["채점 쟁점"],"points":숫자,"modelAnswer":"화면용 해설(소제목 형식, 판례는 원문 그대로, 10줄 이내)","spoken_answer":"음성용 정답 해설 2~4문장"}]}`);
+JSON만 출력: {"items":[{"question":"화면용 문제","spoken_question":"음성용 문제(구어체)","answer":"정답 요지(단답형은 정답 단어나 구)","accept":["앱 채점용으로 정답으로 인정할 표현 3~8개: 띄어쓰기·약칭·조문 번호 표기 변형 포함(OX는 빈 배열)"],"keywords":["단답형 핵심어 1~3개"],"keyIssues":["채점 쟁점"],"issues":[{"issue":"쟁점명(사례형·논술형만, OX·단답형은 빈 배열)","keywords":["답안에 이 쟁점을 다뤘다면 반드시 나올 핵심어 2~4개: 죄명·법리 용어·조문 번호(예: 제33조)"],"spoken":"이 쟁점의 결론 한 문장(음성용)"}],"points":숫자,"modelAnswer":"화면용 해설(소제목 형식, 판례는 원문 그대로, 10줄 이내)","spoken_answer":"음성용 정답 해설 2~4문장"}]}`);
       const items=(r.items||[]).filter(x=>x&&x.question);if(!items.length)throw new Error('문제를 받지 못했습니다');
       for(const x of items)bank.push({...x,id:uid(),topicId:t.id,type:ty,seen:0,ok:0});
       LS.set('bank',bank);made+=items.length;left-=n;renderBank();}
@@ -250,6 +253,13 @@ function localGrade(q,a){
   if(cands.some(c=>na.includes(c)||(na.length>=2&&c.includes(na)&&na.length>=c.length*.6)))return{ok:true};
   const kw=(q.keywords||[]).map(norm).filter(Boolean);if(kw.length&&kw.filter(k=>na.includes(k)).length>=Math.ceil(kw.length*.67))return{ok:true};
   return{ok:false};
+}
+function essayCheck(q,a){
+  const na=norm(a);
+  let iss=(q.issues||[]).filter(x=>x&&x.issue);
+  if(!iss.length)iss=(q.keyIssues||[]).map(k=>({issue:k,keywords:String(k).split(/[\s·,()\/]+/).map(w=>w.replace(/(의|과|와|및|에|을|를|이|가)$/,'')).filter(w=>w.length>=2).slice(0,4)}));
+  const res=iss.map(x=>{const kw=(x.keywords||[]).map(norm).filter(Boolean);const hit=kw.filter(k=>na.includes(k)).length;return{...x,ok:kw.length?hit>=(kw.length<=2?1:2):false,hit}});
+  return res;
 }
 function pickBank(){const xs=bankFor(topic.id,type).filter(x=>!history.some(h=>h.id===x.id));if(!xs.length)return null;
   xs.sort((a,b)=>(a.seen-b.seen)||((a.ok/(a.seen||1))-(b.ok/(b.seen||1)))||Math.random()-.5);const min=xs[0].seen;const pool=xs.filter(x=>x.seen===min);return pool[Math.floor(Math.random()*pool.length)]}
@@ -313,7 +323,7 @@ function fatal(msg){running=false;state('멈춤');show(msg);speechSynthesis.canc
 $('#go').onclick=async()=>{
   pre=null;
   useBankNow=$('#useBank').checked;
-  if(!cfg.key&&!(useBankNow&&/OX|단답/.test(type)))return alert('설정에서 Gemini API 키를 넣어 주세요. (키 없이 쓰려면 문제은행의 OX·단답형을 고르세요)');
+  if(!cfg.key&&!(useBankNow&&(/OX|단답/.test(type)||cfg.freeEssay!==false)))return alert('설정에서 Gemini API 키를 넣어 주세요. (키 없이 쓰려면 문제은행의 OX·단답형을 고르세요)');
   if(!SR)return alert('이 브라우저는 음성 인식을 지원하지 않습니다.');
   topic=topics.find(t=>t.id===$('#dTopicSel').value);if(!topic)return alert('자료실에서 주제를 먼저 만들어 주세요.');
   running=true;driving=true;ctl=new AbortController();quiz=null;history=[];
@@ -369,6 +379,8 @@ async function handle(heard){
   const fm=heard.match(/^(.+?)(?:에\s*대해서?|에\s*관해서?|관련해서?|로|으로)?\s*문제\s*(?:좀|하나)?\s*(?:내|출제|만들)/);
   if(fm&&!tm&&s.length<50){await nextQuestion(fm[1].trim());return}
   if(quiz&&!quiz.answered&&/^(정답|답알려|답이뭐|모르겠)/.test(s)&&s.length<15){quiz.answered=true;markBank(quiz,false);saveWrong(quiz,'(정답 보기)',quiz.modelAnswer||quiz.answer,`0 / ${quiz.points||''}`);await speakShow(`정답입니다. ${quiz.spoken_answer||quiz.answer} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`정답·해설\n\n${quiz.modelAnswer||quiz.answer}`);return}
+  if(quiz&&quiz.answered&&quiz.lastAns&&/(에이아이|ai|정밀|자세히|자세한)첨삭|^첨삭해/i.test(s)&&s.length<20){if(!cfg.key){await speakShow('에이아이 첨삭은 설정에 API 키가 있어야 합니다.');return}await grade(quiz.lastAns,true);return}
+  if(quiz&&/^모범답안/.test(s)&&s.length<15){await speakShow(`모범답안입니다. ${quiz.spoken_answer||quiz.answer}`,`📝 모범답안\n${quiz.modelAnswer||quiz.answer}`);return}
   if(/^질문/.test(s)||!quiz||quiz.answered){await ask(heard.replace(/^\s*질문\s*[,.]?\s*/,''));return}
   await grade(heard);
 }
@@ -377,10 +389,18 @@ async function ask(qs){
   const r=await gem(topic,`질문: ${qs}\nJSON만 출력: {"written":"화면용 답변(소제목 형식)","spoken":"음성용 답변 4~8문장"}`);
   await speakShow((r.spoken||r.written)+' 다른 질문이나 다음 문제를 말씀하세요.',r.written);
 }
-async function grade(ans){
+async function grade(ans,force){
   let a=ans.replace(/[\s,.]*(이상입니다|이상|제출|끝)[\s.]*$/,'');
   if(quiz.type==='OX'){a=a.replace(/^(오|맞(아|다|습니다|아요)|옳(다|습니다)|그렇다)/,'O').replace(/^(엑스|틀(려|리다|립니다|려요)|아니다)/,'X')}
-  if(quiz.id&&/OX|단답/.test(quiz.type)){const g=localGrade(quiz,a);
+  quiz.lastAns=a;
+  if(!force&&quiz.id&&/사례|논술/.test(quiz.type)&&(cfg.freeEssay!==false||!cfg.key)){
+    const r=essayCheck(quiz,a),hits=r.filter(x=>x.ok),miss=r.filter(x=>!x.ok),tot=quiz.points||25,sc=r.length?Math.round(tot*hits.length/r.length):0,ok=r.length&&hits.length/r.length>=.6;
+    quiz.answered=true;markBank(quiz,ok);
+    const written=`📊 무료 자가 점검 (핵심어 대조): 쟁점 ${r.length}개 중 ${hits.length}개 언급 · 환산 ${sc} / ${tot}\n\n✅ 언급한 쟁점\n${hits.map(x=>'- '+x.issue).join('\n')||'- 없음'}\n\n⚠️ 빠진 쟁점\n${miss.map(x=>`- ${x.issue}${x.spoken?'\n  → '+x.spoken:''}`).join('\n')||'- 없음'}\n\n📝 모범답안\n${quiz.modelAnswer||quiz.answer}`;
+    if(!ok)saveWrong(quiz,a,written,`${sc} / ${tot}`);else if(quiz.retry){wrong=wrong.filter(w=>w.quiz.question!==quiz.question);LS.set('wrong',wrong)}
+    const sp=`쟁점 ${r.length}개 중 ${hits.length}개를 언급하셨습니다. `+(miss.length?`빠진 쟁점은 ${miss.map(x=>x.issue).join(', ')}입니다. ${miss.map(x=>x.spoken||'').join(' ')} `:'모든 쟁점을 짚으셨습니다. ')+`정답 요지를 말씀드리면, ${quiz.spoken_answer||quiz.answer} `+(cfg.key?'정밀 첨삭을 원하시면 에이아이 첨삭, 아니면 다음이라고 말씀하세요.':'다음 문제를 원하시면 다음이라고 말씀하세요.');
+    await speakShow(sp,written);return}
+  if(!force&&quiz.id&&/OX|단답/.test(quiz.type)){const g=localGrade(quiz,a);
     if(g.ok||!cfg.key||!cfg.bankAI){quiz.answered=true;markBank(quiz,g.ok);
       if(g.ok){if(quiz.retry){wrong=wrong.filter(w=>w.quiz.question!==quiz.question);LS.set('wrong',wrong)}await speakShow(`정답입니다. ${quiz.spoken_answer||''} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`⭕ 정답\n내 답: ${a}\n\n${quiz.modelAnswer||quiz.answer}`)}
       else{saveWrong(quiz,a,quiz.modelAnswer||quiz.answer,`0 / ${quiz.points||''}`);await speakShow(`아쉽지만 틀렸습니다. ${quiz.type==='OX'?`정답은 ${quiz.answer==='O'?'오':'엑스'}입니다.`:`정답은 ${quiz.answer}입니다.`} ${quiz.spoken_answer||''} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`❌ 오답\n내 답: ${a}\n정답: ${quiz.answer}\n\n${quiz.modelAnswer||''}`)}
@@ -393,8 +413,8 @@ async function grade(ans){
 [모범답안] ${quiz.modelAnswer||''}
 [내 답(음성 인식이라 오타가 있을 수 있음)] ${a}
 JSON만 출력: {"score":숫자,"total":${quiz.points||10},"written":"화면용 첨삭: 점수, 잘한 점, 지적 사항(누락 쟁점·조문·판례), 모범답안, 법적 근거, 대법원 판례 원문, 핵심 논리","spoken":"음성용 첨삭 4~8문장: 점수, 맞은 부분, 빠진 쟁점과 정확한 조문·판례"}`);
+  const pct0=(+r.score||0)/(+r.total||quiz.points||10);if(!quiz.answered)markBank(quiz,pct0>=.6);
   quiz.answered=true;
-  const pct0=(+r.score||0)/(+r.total||quiz.points||10);markBank(quiz,pct0>=.6);
   const pct=(+r.score||0)/(+r.total||quiz.points||10);
   if(pct<.6)saveWrong(quiz,a,r.written,`${r.score} / ${r.total}`);else if(quiz.retry){wrong=wrong.filter(w=>w.quiz.question!==quiz.question);LS.set('wrong',wrong)}
   await speakShow(`${r.total}점 만점에 ${r.score}점입니다. ${r.spoken} 다음 문제를 원하시면 다음, 궁금한 점은 질문이라고 말씀하세요.`,r.written);
