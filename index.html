@@ -78,6 +78,8 @@ main{max-width:760px;margin:auto;padding:16px}
   <p class="sub">aistudio.google.com 에서 무료로 발급받을 수 있습니다. 키는 이 브라우저에만 저장됩니다.</p>
   <label>모델</label><div class="row"><select id="model" style="flex:1"></select><button id="loadModels">목록 새로고침</button></div>
   <label>응답 속도 (AI가 생각하는 정도)</label><select id="think"><option value="low">빠르게 (권장)</option><option value="medium">보통</option><option value="auto">모델 기본값</option></select>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="prefetch" style="width:auto"> 다음 문제 미리 만들기</label>
+  <p class="sub" style="margin:0">켜면 다음 문제가 거의 바로 나오지만, 도중에 그만두거나 유형을 바꾸면 미리 만든 문제 1개 분량의 비용이 버려집니다.</p>
   <label>읽는 속도 <span id="rateV"></span></label><input type="range" id="rate" min="0.8" max="1.6" step="0.1" value="1.1">
   <label>목소리</label><select id="voice"></select>
   <label>용어 교정 사전 (한 줄에 하나, 틀린말=바른말)</label><textarea id="dict" rows="5" style="width:100%;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)" placeholder="제세자=제삼자"></textarea>
@@ -159,10 +161,10 @@ $('#files').onchange=async e=>{
 /* ---------- settings ---------- */
 function fillSet(){$('#key').value=cfg.key;$('#rate').value=cfg.rate;$('#rateV').textContent=cfg.rate+'배';
   const m=$('#model');if(!m.options.length)m.innerHTML=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'].map(x=>`<option>${x}</option>`).join('');if(![...m.options].some(o=>o.value===cfg.model))m.insertAdjacentHTML('afterbegin',`<option>${esc(cfg.model)}</option>`);m.value=cfg.model;
-  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT;$('#think').value=cfg.think||'low'}
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT;$('#think').value=cfg.think||'low';$('#prefetch').checked=cfg.prefetch!==false}
 speechSynthesis.onvoiceschanged=fillSet;
 $('#rate').oninput=e=>$('#rateV').textContent=e.target.value+'배';
-$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value,dict:$('#dict').value,think:$('#think').value};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';render()};
+$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value,dict:$('#dict').value,think:$('#think').value,prefetch:$('#prefetch').checked};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';render()};
 $('#testVoice').onclick=()=>{cfg.rate=+$('#rate').value;cfg.voice=$('#voice').value;say('안녕하세요. 법률멘토입니다. 형법 제129조 제1항, 뇌물수수죄.')};
 $('#loadModels').onclick=async()=>{const k=$('#key').value.trim();if(!k){$('#setMsg').textContent='키를 먼저 넣어 주세요.';return}
   try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':k}});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);
@@ -285,7 +287,7 @@ async function nextQuestion(focus=''){
   if(!running)return;
   if(!q)q=await genQuiz(type,focus);
   quiz={...q,type};history.push({q:q.question});
-  pre={type,topicId:topic.id,p:genQuiz(type,'').catch(()=>null)};
+  if(cfg.prefetch!==false)pre={type,topicId:topic.id,p:genQuiz(type,'').catch(()=>null)};
   await speakShow(`${type} 문제입니다. ${q.spoken_question||q.question}`,`[${type}${q.points?` · ${q.points}점`:''}]\n${q.question}`);
 }
 function genQuiz(type,focus){
