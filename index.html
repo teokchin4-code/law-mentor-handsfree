@@ -61,7 +61,7 @@ main{max-width:760px;margin:auto;padding:16px}
   <div class="card"><b>말로 하는 명령</b>
   <div class="sub">문제를 읽어 주면 바로 답을 말씀하세요. 길게 답할 때는 끝에 “이상”이라고 하시면 바로 채점합니다.<br>
   “다음 문제” · “정답” · “다시” · “모범답안” · “AI 첨삭” · “사례형으로 바꿔” · “뇌물죄로 문제 내줘” · “질문, 제3자뇌물수수죄 요건이 뭐야?” · “그만”</div></div>
-  <p class="sub">운전 중에는 화면을 보지 마시고, 출발 전에 시작해 두세요. 화면은 꺼지지 않게 유지됩니다.</p>
+  <p class="sub">읽는 중에 화면 아무 곳이나 한 번 누르면 읽기를 건너뛰고 바로 듣기로 넘어갑니다. 운전 중에는 화면을 보지 마시고, 출발 전에 시작해 두세요. 화면은 꺼지지 않게 유지됩니다.</p>
 </section>
 
 <section id="lib" class="hide">
@@ -96,6 +96,8 @@ main{max-width:760px;margin:auto;padding:16px}
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="prefetch" style="width:auto"> 다음 문제 미리 만들기</label>
   <p class="sub" style="margin:0">켜면 다음 문제가 거의 바로 나오지만, 도중에 그만두거나 유형을 바꾸면 미리 만든 문제 1개 분량의 비용이 버려집니다.</p>
   <label>서버가 바쁠 때 다른 모델로 전환</label><select id="fallback"><option value="flash">Gemini 3.6 Flash까지만 (권장)</option><option value="lite">Flash-Lite까지 (가장 잘 됨, 품질은 낮을 수 있음)</option><option value="off">전환 안 함 (품질 우선, 실패할 수 있음)</option></select>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="barge" style="width:auto"> 읽는 중에도 명령 듣기 (실험)</label>
+  <p class="sub" style="margin:0">읽는 도중 “다음”, “정답”, “다시”, “그만” 같은 짧은 명령을 알아듣고 바로 끊습니다. 휴대폰 스피커로 들으면 앱이 자기 목소리를 듣고 오작동할 수 있어 <b>차량 블루투스나 이어폰</b>에서 권합니다. 기종에 따라 읽기가 끊기거나 효과음이 날 수 있습니다.</p>
   <label>읽는 속도 <span id="rateV"></span></label><input type="range" id="rate" min="0.8" max="1.6" step="0.1" value="1.1">
   <label>목소리</label><select id="voice"></select>
   <label>용어 교정 사전 (한 줄에 하나, 틀린말=바른말)</label><textarea id="dict" rows="5" style="width:100%;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)" placeholder="제세자=제삼자"></textarea>
@@ -191,10 +193,10 @@ $('#files').onchange=async e=>{
 /* ---------- settings ---------- */
 function fillSet(){$('#key').value=cfg.key;$('#keyTail').textContent=cfg.key?`지금 쓰는 키: …${cfg.key.slice(-4)} (AI Studio 키 목록의 끝 4자리와 비교하세요)`:'저장된 키가 없습니다.';$('#rate').value=cfg.rate;$('#rateV').textContent=cfg.rate+'배';
   const m=$('#model');if(!m.options.length)m.innerHTML=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'].map(x=>`<option>${x}</option>`).join('');if(![...m.options].some(o=>o.value===cfg.model))m.insertAdjacentHTML('afterbegin',`<option>${esc(cfg.model)}</option>`);m.value=cfg.model;
-  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT;$('#think').value=cfg.think||'low';$('#prefetch').checked=cfg.prefetch!==false;$('#fallback').value=cfg.fallback||'flash'}
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT;$('#think').value=cfg.think||'low';$('#prefetch').checked=cfg.prefetch!==false;$('#fallback').value=cfg.fallback||'flash';$('#barge').checked=!!cfg.barge}
 speechSynthesis.onvoiceschanged=fillSet;
 $('#rate').oninput=e=>$('#rateV').textContent=e.target.value+'배';
-$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value,dict:$('#dict').value,think:$('#think').value,prefetch:$('#prefetch').checked,fallback:$('#fallback').value};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';fillSet();render()};
+$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value,dict:$('#dict').value,think:$('#think').value,prefetch:$('#prefetch').checked,fallback:$('#fallback').value,barge:$('#barge').checked};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';fillSet();render()};
 $('#testVoice').onclick=()=>{cfg.rate=+$('#rate').value;cfg.voice=$('#voice').value;say('안녕하세요. 법률멘토입니다. 형법 제129조 제1항, 뇌물수수죄.')};
 $('#loadModels').onclick=async()=>{const k=$('#key').value.trim();if(!k){$('#setMsg').textContent='키를 먼저 넣어 주세요.';return}
   try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':k}});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);
@@ -301,7 +303,10 @@ function say(text){
     const parts=forSpeech(text).split(/(?<=[.?!다요죠]\s)|\n+/).map(s=>s.trim()).filter(Boolean),chunks=[];
     for(const p of parts){if(chunks.length&&(chunks[chunks.length-1]+' '+p).length<180)chunks[chunks.length-1]+=' '+p;else chunks.push(p)}
     const v=speechSynthesis.getVoices().find(x=>x.name===cfg.voice)||speechSynthesis.getVoices().find(x=>x.lang.startsWith('ko'));
-    let i=0;const next=()=>{if(i>=chunks.length||g!==gen){res();return}
+    let i=0;speaking=true;curChunk='';if(driving)bargeStart();
+    const end=()=>{if(g===gen){speaking=false;bargeStop()}res()};
+    const next=()=>{if(i>=chunks.length||g!==gen){end();return}
+      curChunk=chunks[i];
       const u=new SpeechSynthesisUtterance(chunks[i++]);u.lang='ko-KR';if(v)u.voice=v;u.rate=cfg.rate||1.1;
       let done=false;const fin=()=>{if(done)return;done=true;clearTimeout(tm);next()};
       const tm=setTimeout(fin,(u.text.length*260)/(u.rate)+4000);u.onend=fin;u.onerror=fin;speechSynthesis.speak(u)};
@@ -309,6 +314,16 @@ function say(text){
   });
 }
 let rec=null;
+/* 읽는 중 명령 듣기(실험) */
+let speaking=false,curChunk='',pendingCmd=null,bargeRec=null;
+const BARGE=/^(그만|종료|멈춰|다음|넘어가|패스|정답|다시|모범답안|에이아이첨삭|ai첨삭|질문)/i;
+function bargeStart(){if(!SR||!cfg.barge||!running||bargeRec)return;const r=new SR();bargeRec=r;r.lang='ko-KR';r.continuous=false;r.interimResults=false;
+  r.onresult=e=>{const t=(e.results[0]?.[0]?.transcript||'').trim(),s=dictFix(t).replace(/\s+/g,'');
+    if(s&&s.length<=10&&BARGE.test(s)&&!forSpeech(curChunk).replace(/\s+/g,'').includes(s)){pendingCmd=dictFix(t);speaking=false;bargeStop();gen++;speechSynthesis.cancel()}};
+  r.onend=()=>{if(bargeRec!==r)return;bargeRec=null;if(speaking&&running)setTimeout(bargeStart,150)};
+  r.onerror=()=>{};
+  try{r.start()}catch{bargeRec=null}}
+function bargeStop(){const r=bargeRec;bargeRec=null;try{r&&r.abort()}catch{}}
 function listen(endSilence){
   return new Promise(res=>{
     let text='',interim='',done=false,timer=null,restarts=0;
@@ -349,6 +364,7 @@ $('#go').onclick=async()=>{
   await nextQuestion();
   let silent=0;
   while(running){
+    if(pendingCmd){const h=pendingCmd;pendingCmd=null;$('#dHeard').textContent='“'+h+'”';try{await handle(h)}catch(err){if(!running)break;await speakShow('오류가 났습니다. '+(err.message||''))}continue}
     state('🎤 듣는 중','listen');$('#dHeard').textContent='';
     const heard=await listen(quiz&&/사례|논술/.test(quiz.type)?6000:2200);
     if(!running)break;
@@ -357,8 +373,9 @@ $('#go').onclick=async()=>{
     try{await handle(heard)}catch(err){if(!running)break;await speakShow('오류가 났습니다. '+(err.message||'')+'. 다시 말씀해 주세요.')}
   }
 };
-function stopDrive(){gen++;running=false;driving=false;ctl?.abort();speechSynthesis.cancel();try{rec&&rec.abort()}catch{}try{wake?.release()}catch{}$('#drive').classList.add('hide');render()}
+function stopDrive(){gen++;running=false;bargeStop();pendingCmd=null;driving=false;ctl?.abort();speechSynthesis.cancel();try{rec&&rec.abort()}catch{}try{wake?.release()}catch{}$('#drive').classList.add('hide');render()}
 $('#dStop').onclick=stopDrive;
+$('#drive').addEventListener('click',e=>{if(e.target.closest('#dStop'))return;if(speaking){speaking=false;bargeStop();gen++;speechSynthesis.cancel()}});
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&driving){try{wake=await navigator.wakeLock?.request('screen')}catch{}}});
 
 async function nextQuestion(focus=''){
