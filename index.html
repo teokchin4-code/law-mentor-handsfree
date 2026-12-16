@@ -212,16 +212,27 @@ async function gem(t,prompt,history=[]){
   const src=await source(t);
   const body={systemInstruction:{parts:[{text:SYS+`\n\n[학습 범위: ${t.title}]\n<<<\n${src}\n>>>`}]},contents:[...history,{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.7}};
   if((cfg.think||'low')!=='auto'&&!noThink[cfg.model])body.generationConfig.thinkingConfig={thinkingLevel:cfg.think||'low'};
-  for(let a=0;a<3;a++){
-    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify(body),signal:ctl?.signal});
-    const j=await r.json().catch(()=>({}));
-    if(r.status===429||r.status===503){if(a===0){await sleep(4000);continue}throw new Error(r.status===429?'Gemini 사용 한도에 걸렸습니다':'Gemini 서버가 바쁩니다')}
-    if(r.status===400&&body.generationConfig.thinkingConfig&&/think/i.test(j.error?.message||'')){delete body.generationConfig.thinkingConfig;noThink[cfg.model]=1;continue}
-    if(!r.ok)throw new Error(j.error?.message||('오류 '+r.status));
-    const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
-    const i=txt.indexOf('{'),k=txt.lastIndexOf('}');return JSON.parse(txt.slice(i,k+1));
+  const models=[cfg.model,...FALLBACK.filter(m=>m!==cfg.model)];let lastErr='';
+  for(const model of models){
+    if(model!==cfg.model)gemNote(`${model} 모델로 바꿔 다시 시도 중…`);
+    const b={...body,generationConfig:{...body.generationConfig}};if(noThink[model])delete b.generationConfig.thinkingConfig;
+    for(let a=0;a<4;a++){
+      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify(b),signal:ctl?.signal});
+      const j=await r.json().catch(()=>({}));
+      if(r.status===503||r.status===500){lastErr='Gemini 서버가 바쁩니다';if(a<2){gemNote(`서버가 바빠 ${[3,8][a]}초 뒤 다시 시도합니다…`);await sleep([3000,8000][a]);continue}break}
+      if(r.status===429){lastErr='Gemini 사용 한도에 걸렸습니다';if(a<1){gemNote('분당 한도에 걸려 20초 기다립니다…');await sleep(20000);continue}break}
+      if(r.status===404){lastErr='모델을 찾을 수 없습니다';break}
+      if(r.status===400&&b.generationConfig.thinkingConfig&&/think/i.test(j.error?.message||'')){delete b.generationConfig.thinkingConfig;noThink[model]=1;continue}
+      if(!r.ok)throw new Error(j.error?.message||('오류 '+r.status));
+      const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
+      const i=txt.indexOf('{'),k=txt.lastIndexOf('}');
+      try{return JSON.parse(txt.slice(i,k+1))}catch{lastErr='응답 형식 오류';if(a<2)continue;break}
+    }
   }
+  throw new Error(lastErr+' (잠시 뒤 다시 시도해 주세요)');
 }
+const FALLBACK=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'];
+let gemNoteFn=null;const gemNote=t=>{try{gemNoteFn&&gemNoteFn(t)}catch{}};
 const noThink={};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
@@ -233,7 +244,7 @@ $('#bMake').onclick=async()=>{
   const t=topics.find(x=>x.id===$('#bTopic').value);if(!t)return;
   const want=[['OX',+$('#bOX').value||0],['단답형',+$('#bSA').value||0],['사례형',+$('#bCA').value||0],['논술형',+$('#bES').value||0]].filter(x=>x[1]>0);
   if(!want.length)return;const focus=$('#bFocus').value.trim();
-  $('#bMake').disabled=true;ctl=new AbortController();let made=0;
+  $('#bMake').disabled=true;ctl=new AbortController();let made=0;gemNoteFn=t=>$('#bProg').textContent=t;
   try{for(const[ty,n0]of want){let left=Math.min(n0,50);const per=/사례|논술/.test(ty)?3:10;
     while(left>0){const n=Math.min(per,left);$('#bProg').textContent=`${ty} 만드는 중… (이번에 ${made}문제 저장)`;
       const exist=bankFor(t.id,ty).slice(-40).map(x=>x.question.slice(0,40)).join(' / ');
@@ -244,7 +255,7 @@ JSON만 출력: {"items":[{"question":"화면용 문제","spoken_question":"음�
       LS.set('bank',bank);made+=items.length;left-=n;renderBank();}
   }$('#bProg').textContent=`완료: ${made}문제를 저장했습니다.`}
   catch(err){$('#bProg').textContent=`${made}문제 저장 후 멈춤: ${err.message}`}
-  $('#bMake').disabled=false;render();
+  $('#bMake').disabled=false;gemNoteFn=null;render();
 };
 const norm=s=>dictFix(String(s||'')).replace(/[\s.,·'"“”‘’()\[\]〔〕\-]/g,'').replace(/제(\d+)/g,'$1').toLowerCase();
 function localGrade(q,a){
@@ -326,7 +337,7 @@ $('#go').onclick=async()=>{
   if(!cfg.key&&!(useBankNow&&(/OX|단답/.test(type)||cfg.freeEssay!==false)))return alert('설정에서 Gemini API 키를 넣어 주세요. (키 없이 쓰려면 문제은행의 OX·단답형을 고르세요)');
   if(!SR)return alert('이 브라우저는 음성 인식을 지원하지 않습니다.');
   topic=topics.find(t=>t.id===$('#dTopicSel').value);if(!topic)return alert('자료실에서 주제를 먼저 만들어 주세요.');
-  running=true;driving=true;ctl=new AbortController();quiz=null;history=[];
+  running=true;driving=true;ctl=new AbortController();gemNoteFn=t=>show(t);quiz=null;history=[];
   wrongQueue=$('#useWrong').checked?wrong.filter(w=>w.topicId===topic.id).map(w=>w.quiz):[];
   $('#drive').classList.remove('hide');$('#dTopic').textContent=`${topic.title} · ${type}`;$('#dHeard').textContent='';
   // 첫 발화는 클릭 직후 바로 시작해야 안드로이드에서 소리가 남
