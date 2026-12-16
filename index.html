@@ -95,6 +95,7 @@ main{max-width:760px;margin:auto;padding:16px}
   <label>응답 속도 (AI가 생각하는 정도)</label><select id="think"><option value="low">빠르게 (권장)</option><option value="medium">보통</option><option value="auto">모델 기본값</option></select>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="prefetch" style="width:auto"> 다음 문제 미리 만들기</label>
   <p class="sub" style="margin:0">켜면 다음 문제가 거의 바로 나오지만, 도중에 그만두거나 유형을 바꾸면 미리 만든 문제 1개 분량의 비용이 버려집니다.</p>
+  <label>서버가 바쁠 때 다른 모델로 전환</label><select id="fallback"><option value="flash">Gemini 3.6 Flash까지만 (권장)</option><option value="lite">Flash-Lite까지 (가장 잘 됨, 품질은 낮을 수 있음)</option><option value="off">전환 안 함 (품질 우선, 실패할 수 있음)</option></select>
   <label>읽는 속도 <span id="rateV"></span></label><input type="range" id="rate" min="0.8" max="1.6" step="0.1" value="1.1">
   <label>목소리</label><select id="voice"></select>
   <label>용어 교정 사전 (한 줄에 하나, 틀린말=바른말)</label><textarea id="dict" rows="5" style="width:100%;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)" placeholder="제세자=제삼자"></textarea>
@@ -140,7 +141,7 @@ function renderBank(){
   const sel=$('#bTopic'),cur=sel.value;sel.innerHTML=topics.map(t=>`<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')||'<option value="">자료실에서 PDF를 먼저 추가하세요</option>';if(topics.some(t=>t.id===cur))sel.value=cur;
   const tid=sel.value;$('#bAI').checked=!!cfg.bankAI;$('#bFree').checked=cfg.freeEssay!==false;
   $('#bStats').innerHTML=tid?['OX','단답형','사례형','논술형'].map(ty=>{const xs=bankFor(tid,ty);if(!xs.length)return'';const seen=xs.filter(x=>x.seen).length,ok=xs.reduce((a,x)=>a+(x.ok||0),0),tries=xs.reduce((a,x)=>a+(x.seen||0),0);
-    return`<div class="card"><div class="row"><b style="flex:1">${ty} ${xs.length}문제</b><span class="sub">푼 문제 ${seen} · 정답률 ${tries?Math.round(ok/tries*100):0}%</span><button data-bclr="${ty}">비우기</button></div><details><summary class="sub">문제 보기</summary>${xs.map(x=>`<div class="pv">${esc(x.question)}\n→ ${esc(x.answer)}</div>`).join('')}</details></div>`}).join('')||'<p class="sub">이 주제의 문제은행이 비어 있습니다.</p>':'';
+    return`<div class="card"><div class="row"><b style="flex:1">${ty} ${xs.length}문제</b><span class="sub">푼 문제 ${seen} · 정답률 ${tries?Math.round(ok/tries*100):0}%</span><button data-bclr="${ty}">비우기</button></div><details><summary class="sub">문제 보기</summary>${xs.map(x=>`<div class="pv">${x.model&&x.model!==cfg.model?`[${esc(x.model)}로 만듦] `:''}${esc(x.question)}\n→ ${esc(x.answer)}</div>`).join('')}</details></div>`}).join('')||'<p class="sub">이 주제의 문제은행이 비어 있습니다.</p>':'';
 }
 async function render(){
   renderBank();
@@ -190,10 +191,10 @@ $('#files').onchange=async e=>{
 /* ---------- settings ---------- */
 function fillSet(){$('#key').value=cfg.key;$('#keyTail').textContent=cfg.key?`지금 쓰는 키: …${cfg.key.slice(-4)} (AI Studio 키 목록의 끝 4자리와 비교하세요)`:'저장된 키가 없습니다.';$('#rate').value=cfg.rate;$('#rateV').textContent=cfg.rate+'배';
   const m=$('#model');if(!m.options.length)m.innerHTML=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'].map(x=>`<option>${x}</option>`).join('');if(![...m.options].some(o=>o.value===cfg.model))m.insertAdjacentHTML('afterbegin',`<option>${esc(cfg.model)}</option>`);m.value=cfg.model;
-  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT;$('#think').value=cfg.think||'low';$('#prefetch').checked=cfg.prefetch!==false}
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT;$('#think').value=cfg.think||'low';$('#prefetch').checked=cfg.prefetch!==false;$('#fallback').value=cfg.fallback||'flash'}
 speechSynthesis.onvoiceschanged=fillSet;
 $('#rate').oninput=e=>$('#rateV').textContent=e.target.value+'배';
-$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value,dict:$('#dict').value,think:$('#think').value,prefetch:$('#prefetch').checked};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';fillSet();render()};
+$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value,dict:$('#dict').value,think:$('#think').value,prefetch:$('#prefetch').checked,fallback:$('#fallback').value};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';fillSet();render()};
 $('#testVoice').onclick=()=>{cfg.rate=+$('#rate').value;cfg.voice=$('#voice').value;say('안녕하세요. 법률멘토입니다. 형법 제129조 제1항, 뇌물수수죄.')};
 $('#loadModels').onclick=async()=>{const k=$('#key').value.trim();if(!k){$('#setMsg').textContent='키를 먼저 넣어 주세요.';return}
   try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':k}});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);
@@ -212,7 +213,7 @@ async function gem(t,prompt,history=[]){
   const src=await source(t);
   const body={systemInstruction:{parts:[{text:SYS+`\n\n[학습 범위: ${t.title}]\n<<<\n${src}\n>>>`}]},contents:[...history,{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.7}};
   if((cfg.think||'low')!=='auto'&&!noThink[cfg.model])body.generationConfig.thinkingConfig={thinkingLevel:cfg.think||'low'};
-  const models=[cfg.model,...FALLBACK.filter(m=>m!==cfg.model)];let lastErr='';
+  const fb=cfg.fallback||'flash';const models=[cfg.model,...(fb==='off'?[]:FALLBACK.filter(m=>m!==cfg.model&&(fb==='lite'||!/lite/.test(m))))];let lastErr='';
   for(const model of models){
     if(model!==cfg.model)gemNote(`${model} 모델로 바꿔 다시 시도 중…`);
     const b={...body,generationConfig:{...body.generationConfig}};if(noThink[model])delete b.generationConfig.thinkingConfig;
@@ -226,11 +227,12 @@ async function gem(t,prompt,history=[]){
       if(!r.ok)throw new Error(j.error?.message||('오류 '+r.status));
       const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
       const i=txt.indexOf('{'),k=txt.lastIndexOf('}');
-      try{return JSON.parse(txt.slice(i,k+1))}catch{lastErr='응답 형식 오류';if(a<2)continue;break}
+      try{const o=JSON.parse(txt.slice(i,k+1));lastModel=model;return o}catch{lastErr='응답 형식 오류';if(a<2)continue;break}
     }
   }
   throw new Error(lastErr+' (잠시 뒤 다시 시도해 주세요)');
 }
+let lastModel='';
 const FALLBACK=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'];
 let gemNoteFn=null;const gemNote=t=>{try{gemNoteFn&&gemNoteFn(t)}catch{}};
 const noThink={};
@@ -251,7 +253,7 @@ $('#bMake').onclick=async()=>{
       const r=await gem(t,`[학습 범위] 안에서 ${ty} 문제 ${n}개를 출제하라. ${SPEC[ty]} 범위의 여러 쟁점을 고르게 다룬다.${focus?` 세부 주제: ${focus}.`:''}${exist?` 이미 있는 문제와 겹치지 말 것: ${exist}`:''}
 JSON만 출력: {"items":[{"question":"화면용 문제","spoken_question":"음성용 문제(구어체)","answer":"정답 요지(단답형은 정답 단어나 구)","accept":["앱 채점용으로 정답으로 인정할 표현 3~8개: 띄어쓰기·약칭·조문 번호 표기 변형 포함(OX는 빈 배열)"],"keywords":["단답형 핵심어 1~3개"],"keyIssues":["채점 쟁점"],"issues":[{"issue":"쟁점명(사례형·논술형만, OX·단답형은 빈 배열)","keywords":["답안에 이 쟁점을 다뤘다면 반드시 나올 핵심어 2~4개: 죄명·법리 용어·조문 번호(예: 제33조)"],"spoken":"이 쟁점의 결론 한 문장(음성용)"}],"points":숫자,"modelAnswer":"화면용 해설(소제목 형식, 판례는 원문 그대로, 10줄 이내)","spoken_answer":"음성용 정답 해설 2~4문장"}]}`);
       const items=(r.items||[]).filter(x=>x&&x.question);if(!items.length)throw new Error('문제를 받지 못했습니다');
-      for(const x of items)bank.push({...x,id:uid(),topicId:t.id,type:ty,seen:0,ok:0});
+      for(const x of items)bank.push({...x,id:uid(),topicId:t.id,type:ty,seen:0,ok:0,model:lastModel});
       LS.set('bank',bank);made+=items.length;left-=n;renderBank();}
   }$('#bProg').textContent=`완료: ${made}문제를 저장했습니다.`}
   catch(err){$('#bProg').textContent=`${made}문제 저장 후 멈춤: ${err.message}`}
