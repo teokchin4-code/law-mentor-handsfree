@@ -47,7 +47,7 @@ main{max-width:760px;margin:auto;padding:16px}
 </head>
 <body>
 <header><h1>법률멘토 핸즈프리</h1>
-<nav><button data-v="drive0" class="on">운전 모드</button><button data-v="lib">자료실</button><button data-v="wrong">오답노트</button><button data-v="set">설정</button></nav></header>
+<nav><button data-v="drive0" class="on">운전 모드</button><button data-v="lib">자료실</button><button data-v="bank">문제은행</button><button data-v="wrong">오답노트</button><button data-v="set">설정</button></nav></header>
 <main>
 <section id="drive0">
   <div id="needKey" class="warn hide">먼저 <b>설정</b>에서 Gemini API 키를 넣어 주세요.</div>
@@ -55,6 +55,7 @@ main{max-width:760px;margin:auto;padding:16px}
   <label>주제</label><select id="dTopicSel"></select>
   <label>문제 유형</label>
   <div class="seg" id="seg"><button data-t="OX">OX</button><button data-t="단답형" class="on">단답형</button><button data-t="사례형">사례형</button><button data-t="논술형">논술형</button></div>
+  <label><input type="checkbox" id="useBank" style="width:auto"> 문제은행에서 출제 <span id="bankInfo"></span></label>
   <label><input type="checkbox" id="useWrong" style="width:auto"> 오답노트 문제부터 다시 풀기</label>
   <button class="pri" id="go">▶ 운전 모드 시작</button>
   <div class="card"><b>말로 하는 명령</b>
@@ -69,6 +70,18 @@ main{max-width:760px;margin:auto;padding:16px}
   <div id="fprog"></div>
   <h2 style="font-size:22px;margin-top:16px">주제</h2><div id="topicList"></div>
   <h2 style="font-size:22px;margin-top:16px">교재</h2><div id="bookList"></div>
+</section>
+
+<section id="bank" class="hide">
+  <p class="sub">집에서 문제를 미리 만들어 이 휴대폰에 저장해 두면, 운전 중에는 저장된 문제로 풉니다. <b>OX·단답형은 앱이 직접 채점해 비용이 들지 않고</b>, 사례형·논술형은 첨삭할 때만 1회 호출합니다.</p>
+  <label>주제</label><select id="bTopic"></select>
+  <div class="grid3" style="grid-template-columns:repeat(4,minmax(0,1fr))"><div><label>OX</label><input type="number" inputmode="numeric" min="0" max="50" id="bOX" value="10"></div><div><label>단답형</label><input type="number" inputmode="numeric" min="0" max="50" id="bSA" value="10"></div><div><label>사례형</label><input type="number" inputmode="numeric" min="0" max="20" id="bCA" value="0"></div><div><label>논술형</label><input type="number" inputmode="numeric" min="0" max="20" id="bES" value="0"></div></div>
+  <label>세부 주제 (선택)</label><input id="bFocus" placeholder="비워 두면 범위 전체에서 고르게 출제">
+  <button class="pri" id="bMake" style="width:100%;margin-top:12px">문제 만들어 저장</button>
+  <div id="bProg" class="sub" style="margin-top:8px"></div>
+  <div id="bStats"></div>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:16px"><input type="checkbox" id="bAI" style="width:auto"> 단답형이 앱 채점으로 틀리면 AI로 한 번 더 확인 (1회 호출)</label>
+  <p class="sub" style="margin:0">음성 인식이 단어를 잘못 받아 적어 억울하게 틀리는 경우를 줄여 줍니다.</p>
 </section>
 
 <section id="wrong" class="hide"><div id="wrongList"></div></section>
@@ -103,6 +116,7 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const clean=s=>s.replace(/[⺀-⻿⼀-⿟]/g,c=>c.normalize('NFKC')).replace(/[​-‍﻿]/g,'');
 const LS={get:(k,d)=>{try{return JSON.parse(localStorage.getItem('hf_'+k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem('hf_'+k,JSON.stringify(v))}catch{}}};
 const DEF_DICT='제세자=제삼자\n제 세자=제삼자\n제3 자=제삼자\n상상적 경합=상상적경합';
+let bank=LS.get('bank',[]);
 let topics=LS.get('topics',[]),wrong=LS.get('wrong',[]),cfg=LS.get('cfg',{key:'',model:'gemini-3.8-flash',rate:1.1,voice:''}),type='단답형';
 
 /* ---------- IndexedDB for book pages ---------- */
@@ -111,11 +125,23 @@ const tx=async(mode,fn)=>{const db=await idb;return new Promise((res,rej)=>{cons
 const putBook=b=>tx('readwrite',s=>s.put(b));const getBook=id=>tx('readonly',s=>s.get(id));const allBooks=()=>tx('readonly',s=>s.getAll());const delBook=id=>tx('readwrite',s=>s.delete(id));
 
 /* ---------- tabs ---------- */
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));for(const id of['drive0','lib','wrong','set'])$('#'+id).classList.toggle('hide',id!==b.dataset.v);render()});
-$('#seg').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;type=b.dataset.t;$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));for(const id of['drive0','lib','bank','wrong','set'])$('#'+id).classList.toggle('hide',id!==b.dataset.v);render()});
+$('#seg').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;type=b.dataset.t;$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()};
+$('#dTopicSel').onchange=()=>render();$('#bTopic').onchange=()=>renderBank();
+$('#bAI').onchange=e=>{cfg.bankAI=e.target.checked;LS.set('cfg',cfg)};
+$('#useBank').checked=LS.get('useBank',true);$('#useBank').onchange=e=>LS.set('useBank',e.target.checked);
 
 /* ---------- render ---------- */
+function bankFor(tid,ty){return bank.filter(b=>b.topicId===tid&&(!ty||b.type===ty))}
+function renderBank(){
+  const sel=$('#bTopic'),cur=sel.value;sel.innerHTML=topics.map(t=>`<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')||'<option value="">자료실에서 PDF를 먼저 추가하세요</option>';if(topics.some(t=>t.id===cur))sel.value=cur;
+  const tid=sel.value;$('#bAI').checked=!!cfg.bankAI;
+  $('#bStats').innerHTML=tid?['OX','단답형','사례형','논술형'].map(ty=>{const xs=bankFor(tid,ty);if(!xs.length)return'';const seen=xs.filter(x=>x.seen).length,ok=xs.reduce((a,x)=>a+(x.ok||0),0),tries=xs.reduce((a,x)=>a+(x.seen||0),0);
+    return`<div class="card"><div class="row"><b style="flex:1">${ty} ${xs.length}문제</b><span class="sub">푼 문제 ${seen} · 정답률 ${tries?Math.round(ok/tries*100):0}%</span><button data-bclr="${ty}">비우기</button></div><details><summary class="sub">문제 보기</summary>${xs.map(x=>`<div class="pv">${esc(x.question)}\n→ ${esc(x.answer)}</div>`).join('')}</details></div>`}).join('')||'<p class="sub">이 주제의 문제은행이 비어 있습니다.</p>':'';
+}
 async function render(){
+  renderBank();
+  {const tid=$('#dTopicSel').value||topics[0]?.id;const n=tid?bankFor(tid,type).length:0;$('#bankInfo').textContent=`(${type} ${n}문제 저장됨)`;}
   $('#needKey').classList.toggle('hide',!!cfg.key);
   $('#noSR').classList.toggle('hide',!!SR);
   const sel=$('#dTopicSel'),cur=sel.value;
@@ -196,6 +222,39 @@ async function gem(t,prompt,history=[]){
 const noThink={};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
+/* ---------- question bank ---------- */
+const SPEC={OX:'명제 하나를 제시하고 O/X로 답하게 한다. answer는 "O" 또는 "X"만. points 1.',단답형:'조문 번호, 판례 결론, 요건, 법률효과, 죄명 등을 한 단어나 짧은 구로 답하게 한다. 답이 하나로 정해지는 문제만 낸다. points 3.',사례형:'짧은 사실관계와 설문 하나. 귀로 들을 수 있게 사실관계를 5문장 이내로. points 20~30.',논술형:'핵심 논점 하나를 서술하게 한다. points 25.'};
+$('#bStats').addEventListener('click',e=>{const b=e.target.closest('[data-bclr]');if(!b)return;if(!confirm(`${b.dataset.bclr} 문제를 모두 지울까요?`))return;const tid=$('#bTopic').value;bank=bank.filter(x=>!(x.topicId===tid&&x.type===b.dataset.bclr));LS.set('bank',bank);render()});
+$('#bMake').onclick=async()=>{
+  if(!cfg.key)return alert('설정에서 Gemini API 키를 넣어 주세요.');
+  const t=topics.find(x=>x.id===$('#bTopic').value);if(!t)return;
+  const want=[['OX',+$('#bOX').value||0],['단답형',+$('#bSA').value||0],['사례형',+$('#bCA').value||0],['논술형',+$('#bES').value||0]].filter(x=>x[1]>0);
+  if(!want.length)return;const focus=$('#bFocus').value.trim();
+  $('#bMake').disabled=true;ctl=new AbortController();let made=0;
+  try{for(const[ty,n0]of want){let left=Math.min(n0,50);const per=/사례|논술/.test(ty)?3:10;
+    while(left>0){const n=Math.min(per,left);$('#bProg').textContent=`${ty} 만드는 중… (이번에 ${made}문제 저장)`;
+      const exist=bankFor(t.id,ty).slice(-40).map(x=>x.question.slice(0,40)).join(' / ');
+      const r=await gem(t,`[학습 범위] 안에서 ${ty} 문제 ${n}개를 출제하라. ${SPEC[ty]} 범위의 여러 쟁점을 고르게 다룬다.${focus?` 세부 주제: ${focus}.`:''}${exist?` 이미 있는 문제와 겹치지 말 것: ${exist}`:''}
+JSON만 출력: {"items":[{"question":"화면용 문제","spoken_question":"음성용 문제(구어체)","answer":"정답 요지(단답형은 정답 단어나 구)","accept":["앱 채점용으로 정답으로 인정할 표현 3~8개: 띄어쓰기·약칭·조문 번호 표기 변형 포함(OX는 빈 배열)"],"keywords":["단답형 핵심어 1~3개"],"keyIssues":["채점 쟁점"],"points":숫자,"modelAnswer":"화면용 해설(소제목 형식, 판례는 원문 그대로, 10줄 이내)","spoken_answer":"음성용 정답 해설 2~4문장"}]}`);
+      const items=(r.items||[]).filter(x=>x&&x.question);if(!items.length)throw new Error('문제를 받지 못했습니다');
+      for(const x of items)bank.push({...x,id:uid(),topicId:t.id,type:ty,seen:0,ok:0});
+      LS.set('bank',bank);made+=items.length;left-=n;renderBank();}
+  }$('#bProg').textContent=`완료: ${made}문제를 저장했습니다.`}
+  catch(err){$('#bProg').textContent=`${made}문제 저장 후 멈춤: ${err.message}`}
+  $('#bMake').disabled=false;render();
+};
+const norm=s=>dictFix(String(s||'')).replace(/[\s.,·'"“”‘’()\[\]〔〕\-]/g,'').replace(/제(\d+)/g,'$1').toLowerCase();
+function localGrade(q,a){
+  if(q.type==='OX'){const m=a.trim().match(/^[OXox]/);const mine=m?m[0].toUpperCase():'';return{ok:mine===String(q.answer).trim().toUpperCase().slice(0,1),mine}}
+  const na=norm(a);const cands=[q.answer,...(q.accept||[])].map(norm).filter(x=>x.length>=1);
+  if(cands.some(c=>na.includes(c)||(na.length>=2&&c.includes(na)&&na.length>=c.length*.6)))return{ok:true};
+  const kw=(q.keywords||[]).map(norm).filter(Boolean);if(kw.length&&kw.filter(k=>na.includes(k)).length>=Math.ceil(kw.length*.67))return{ok:true};
+  return{ok:false};
+}
+function pickBank(){const xs=bankFor(topic.id,type).filter(x=>!history.some(h=>h.id===x.id));if(!xs.length)return null;
+  xs.sort((a,b)=>(a.seen-b.seen)||((a.ok/(a.seen||1))-(b.ok/(b.seen||1)))||Math.random()-.5);const min=xs[0].seen;const pool=xs.filter(x=>x.seen===min);return pool[Math.floor(Math.random()*pool.length)]}
+function markBank(q,ok){const b=bank.find(x=>x.id===q.id);if(!b)return;b.seen=(b.seen||0)+1;if(ok)b.ok=(b.ok||0)+1;LS.set('bank',bank)}
+
 /* ---------- speech ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 const D=['','일','이','삼','사','오','육','칠','팔','구'];
@@ -246,14 +305,15 @@ function listen(endSilence){
 }
 
 /* ---------- drive loop ---------- */
-let pre=null,running=false,driving=false,ctl=null,wake=null,topic=null,quiz=null,lastSpoken='',history=[],wrongQueue=[];
+let useBankNow=false,pre=null,running=false,driving=false,ctl=null,wake=null,topic=null,quiz=null,lastSpoken='',history=[],wrongQueue=[];
 function state(s,cls){$('#dState').textContent=s;$('#dState').className=cls||''}
 function show(t){$('#dText').textContent=t}
 async function speakShow(spoken,written){lastSpoken=spoken;show(written||spoken);state('🔊 읽는 중');await say(spoken)}
 function fatal(msg){running=false;state('멈춤');show(msg);speechSynthesis.cancel()}
 $('#go').onclick=async()=>{
   pre=null;
-  if(!cfg.key)return alert('설정에서 Gemini API 키를 넣어 주세요.');
+  useBankNow=$('#useBank').checked;
+  if(!cfg.key&&!(useBankNow&&/OX|단답/.test(type)))return alert('설정에서 Gemini API 키를 넣어 주세요. (키 없이 쓰려면 문제은행의 OX·단답형을 고르세요)');
   if(!SR)return alert('이 브라우저는 음성 인식을 지원하지 않습니다.');
   topic=topics.find(t=>t.id===$('#dTopicSel').value);if(!topic)return alert('자료실에서 주제를 먼저 만들어 주세요.');
   running=true;driving=true;ctl=new AbortController();quiz=null;history=[];
@@ -280,6 +340,10 @@ document.addEventListener('visibilitychange',async()=>{if(document.visibilitySta
 
 async function nextQuestion(focus=''){
   if(wrongQueue.length&&!focus){quiz={...wrongQueue.shift(),retry:true};await speakShow('오답노트 문제입니다. '+quiz.spoken_question,`[${quiz.type} · 다시 풀기]\n${quiz.question}`);return}
+  if(useBankNow&&!focus){const b=pickBank();
+    if(b){quiz={...b};history.push({q:b.question,id:b.id});await speakShow(`${type} 문제입니다. ${b.spoken_question||b.question}`,`[${type} · 문제은행]\n${b.question}`);return}
+    if(!cfg.key){await speakShow(`문제은행의 ${type} 문제를 모두 풀었습니다. 수고하셨습니다.`);stopDrive();return}
+    await speakShow(`문제은행의 ${type} 문제를 모두 풀어서, 지금부터는 새로 만들어 냅니다.`);useBankNow=false}
   state('🤔 문제 만드는 중');show('');
   let q=null;
   if(!focus&&pre&&pre.type===type&&pre.topicId===topic.id)q=await pre.p;
@@ -287,7 +351,7 @@ async function nextQuestion(focus=''){
   if(!running)return;
   if(!q)q=await genQuiz(type,focus);
   quiz={...q,type};history.push({q:q.question});
-  if(cfg.prefetch!==false)pre={type,topicId:topic.id,p:genQuiz(type,'').catch(()=>null)};
+  if(cfg.prefetch!==false&&!useBankNow)pre={type,topicId:topic.id,p:genQuiz(type,'').catch(()=>null)};
   await speakShow(`${type} 문제입니다. ${q.spoken_question||q.question}`,`[${type}${q.points?` · ${q.points}점`:''}]\n${q.question}`);
 }
 function genQuiz(type,focus){
@@ -304,7 +368,7 @@ async function handle(heard){
   if(/^(다음|넘어가|패스|다른문제)/.test(s)&&s.length<12||tm&&/(바꿔|문제)/.test(s)&&s.length<40){if(quiz&&!quiz.answered)saveWrong(quiz,'(넘어감)','넘어간 문제',`0 / ${quiz.points||''}`);await nextQuestion();return}
   const fm=heard.match(/^(.+?)(?:에\s*대해서?|에\s*관해서?|관련해서?|로|으로)?\s*문제\s*(?:좀|하나)?\s*(?:내|출제|만들)/);
   if(fm&&!tm&&s.length<50){await nextQuestion(fm[1].trim());return}
-  if(quiz&&!quiz.answered&&/^(정답|답알려|답이뭐|모르겠)/.test(s)&&s.length<15){quiz.answered=true;saveWrong(quiz,'(정답 보기)',quiz.modelAnswer||quiz.answer,`0 / ${quiz.points||''}`);await speakShow(`정답입니다. ${quiz.spoken_answer||quiz.answer} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`정답·해설\n\n${quiz.modelAnswer||quiz.answer}`);return}
+  if(quiz&&!quiz.answered&&/^(정답|답알려|답이뭐|모르겠)/.test(s)&&s.length<15){quiz.answered=true;markBank(quiz,false);saveWrong(quiz,'(정답 보기)',quiz.modelAnswer||quiz.answer,`0 / ${quiz.points||''}`);await speakShow(`정답입니다. ${quiz.spoken_answer||quiz.answer} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`정답·해설\n\n${quiz.modelAnswer||quiz.answer}`);return}
   if(/^질문/.test(s)||!quiz||quiz.answered){await ask(heard.replace(/^\s*질문\s*[,.]?\s*/,''));return}
   await grade(heard);
 }
@@ -316,6 +380,11 @@ async function ask(qs){
 async function grade(ans){
   let a=ans.replace(/[\s,.]*(이상입니다|이상|제출|끝)[\s.]*$/,'');
   if(quiz.type==='OX'){a=a.replace(/^(오|맞(아|다|습니다|아요)|옳(다|습니다)|그렇다)/,'O').replace(/^(엑스|틀(려|리다|립니다|려요)|아니다)/,'X')}
+  if(quiz.id&&/OX|단답/.test(quiz.type)){const g=localGrade(quiz,a);
+    if(g.ok||!cfg.key||!cfg.bankAI){quiz.answered=true;markBank(quiz,g.ok);
+      if(g.ok){if(quiz.retry){wrong=wrong.filter(w=>w.quiz.question!==quiz.question);LS.set('wrong',wrong)}await speakShow(`정답입니다. ${quiz.spoken_answer||''} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`⭕ 정답\n내 답: ${a}\n\n${quiz.modelAnswer||quiz.answer}`)}
+      else{saveWrong(quiz,a,quiz.modelAnswer||quiz.answer,`0 / ${quiz.points||''}`);await speakShow(`아쉽지만 틀렸습니다. ${quiz.type==='OX'?`정답은 ${quiz.answer==='O'?'오':'엑스'}입니다.`:`정답은 ${quiz.answer}입니다.`} ${quiz.spoken_answer||''} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`❌ 오답\n내 답: ${a}\n정답: ${quiz.answer}\n\n${quiz.modelAnswer||''}`)}
+      return}}
   state('🤔 채점 중');show('내 답: '+a);
   const r=await gem(topic,`다음 문제에 대한 내 답을 채점하고 부족한 부분을 지적하라.
 [문제] ${quiz.question}
@@ -325,6 +394,7 @@ async function grade(ans){
 [내 답(음성 인식이라 오타가 있을 수 있음)] ${a}
 JSON만 출력: {"score":숫자,"total":${quiz.points||10},"written":"화면용 첨삭: 점수, 잘한 점, 지적 사항(누락 쟁점·조문·판례), 모범답안, 법적 근거, 대법원 판례 원문, 핵심 논리","spoken":"음성용 첨삭 4~8문장: 점수, 맞은 부분, 빠진 쟁점과 정확한 조문·판례"}`);
   quiz.answered=true;
+  const pct0=(+r.score||0)/(+r.total||quiz.points||10);markBank(quiz,pct0>=.6);
   const pct=(+r.score||0)/(+r.total||quiz.points||10);
   if(pct<.6)saveWrong(quiz,a,r.written,`${r.score} / ${r.total}`);else if(quiz.retry){wrong=wrong.filter(w=>w.quiz.question!==quiz.question);LS.set('wrong',wrong)}
   await speakShow(`${r.total}점 만점에 ${r.score}점입니다. ${r.spoken} 다음 문제를 원하시면 다음, 궁금한 점은 질문이라고 말씀하세요.`,r.written);
