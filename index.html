@@ -77,6 +77,7 @@ main{max-width:760px;margin:auto;padding:16px}
   <label>Gemini API 키</label><input id="key" type="password" placeholder="AIza…" autocomplete="off">
   <p class="sub">aistudio.google.com 에서 무료로 발급받을 수 있습니다. 키는 이 브라우저에만 저장됩니다.</p>
   <label>모델</label><div class="row"><select id="model" style="flex:1"></select><button id="loadModels">목록 새로고침</button></div>
+  <label>응답 속도 (AI가 생각하는 정도)</label><select id="think"><option value="low">빠르게 (권장)</option><option value="medium">보통</option><option value="auto">모델 기본값</option></select>
   <label>읽는 속도 <span id="rateV"></span></label><input type="range" id="rate" min="0.8" max="1.6" step="0.1" value="1.1">
   <label>목소리</label><select id="voice"></select>
   <label>용어 교정 사전 (한 줄에 하나, 틀린말=바른말)</label><textarea id="dict" rows="5" style="width:100%;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)" placeholder="제세자=제삼자"></textarea>
@@ -158,10 +159,10 @@ $('#files').onchange=async e=>{
 /* ---------- settings ---------- */
 function fillSet(){$('#key').value=cfg.key;$('#rate').value=cfg.rate;$('#rateV').textContent=cfg.rate+'배';
   const m=$('#model');if(!m.options.length)m.innerHTML=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'].map(x=>`<option>${x}</option>`).join('');if(![...m.options].some(o=>o.value===cfg.model))m.insertAdjacentHTML('afterbegin',`<option>${esc(cfg.model)}</option>`);m.value=cfg.model;
-  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT}
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT;$('#think').value=cfg.think||'low'}
 speechSynthesis.onvoiceschanged=fillSet;
 $('#rate').oninput=e=>$('#rateV').textContent=e.target.value+'배';
-$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value,dict:$('#dict').value};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';render()};
+$('#saveSet').onclick=()=>{cfg={key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value,dict:$('#dict').value,think:$('#think').value};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';render()};
 $('#testVoice').onclick=()=>{cfg.rate=+$('#rate').value;cfg.voice=$('#voice').value;say('안녕하세요. 법률멘토입니다. 형법 제129조 제1항, 뇌물수수죄.')};
 $('#loadModels').onclick=async()=>{const k=$('#key').value.trim();if(!k){$('#setMsg').textContent='키를 먼저 넣어 주세요.';return}
   try{const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',{headers:{'x-goog-api-key':k}});const j=await r.json();if(!r.ok)throw new Error(j.error?.message||r.status);
@@ -179,15 +180,18 @@ async function source(t){if(srcCache[t.id])return srcCache[t.id];const b=await g
 async function gem(t,prompt,history=[]){
   const src=await source(t);
   const body={systemInstruction:{parts:[{text:SYS+`\n\n[학습 범위: ${t.title}]\n<<<\n${src}\n>>>`}]},contents:[...history,{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:.7}};
-  for(let a=0;a<2;a++){
+  if((cfg.think||'low')!=='auto'&&!noThink[cfg.model])body.generationConfig.thinkingConfig={thinkingLevel:cfg.think||'low'};
+  for(let a=0;a<3;a++){
     const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify(body),signal:ctl?.signal});
     const j=await r.json().catch(()=>({}));
     if(r.status===429||r.status===503){if(a===0){await sleep(4000);continue}throw new Error(r.status===429?'Gemini 사용 한도에 걸렸습니다':'Gemini 서버가 바쁩니다')}
+    if(r.status===400&&body.generationConfig.thinkingConfig&&/think/i.test(j.error?.message||'')){delete body.generationConfig.thinkingConfig;noThink[cfg.model]=1;continue}
     if(!r.ok)throw new Error(j.error?.message||('오류 '+r.status));
     const txt=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
     const i=txt.indexOf('{'),k=txt.lastIndexOf('}');return JSON.parse(txt.slice(i,k+1));
   }
 }
+const noThink={};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ---------- speech ---------- */
@@ -240,12 +244,13 @@ function listen(endSilence){
 }
 
 /* ---------- drive loop ---------- */
-let running=false,driving=false,ctl=null,wake=null,topic=null,quiz=null,lastSpoken='',history=[],wrongQueue=[];
+let pre=null,running=false,driving=false,ctl=null,wake=null,topic=null,quiz=null,lastSpoken='',history=[],wrongQueue=[];
 function state(s,cls){$('#dState').textContent=s;$('#dState').className=cls||''}
 function show(t){$('#dText').textContent=t}
 async function speakShow(spoken,written){lastSpoken=spoken;show(written||spoken);state('🔊 읽는 중');await say(spoken)}
 function fatal(msg){running=false;state('멈춤');show(msg);speechSynthesis.cancel()}
 $('#go').onclick=async()=>{
+  pre=null;
   if(!cfg.key)return alert('설정에서 Gemini API 키를 넣어 주세요.');
   if(!SR)return alert('이 브라우저는 음성 인식을 지원하지 않습니다.');
   topic=topics.find(t=>t.id===$('#dTopicSel').value);if(!topic)return alert('자료실에서 주제를 먼저 만들어 주세요.');
@@ -274,11 +279,19 @@ document.addEventListener('visibilitychange',async()=>{if(document.visibilitySta
 async function nextQuestion(focus=''){
   if(wrongQueue.length&&!focus){quiz={...wrongQueue.shift(),retry:true};await speakShow('오답노트 문제입니다. '+quiz.spoken_question,`[${quiz.type} · 다시 풀기]\n${quiz.question}`);return}
   state('🤔 문제 만드는 중');show('');
-  const spec={OX:'명제 하나를 제시하고 O/X로 답하게 한다. answer는 "O" 또는 "X". points 1.',단답형:'조문, 판례 결론, 요건, 효과를 한 단어나 한 문장으로 답하게 한다. points 2~5.',사례형:'짧은 사실관계와 설문 하나. 운전 중 귀로 들을 수 있게 사실관계를 5문장 이내로. points 20~30.',논술형:'핵심 논점 하나를 서술하게 한다. points 25.'}[type];
-  const q=await gem(topic,`[학습 범위] 안에서 ${type} 문제 1개를 출제하라. ${spec}${focus?` 세부 주제: ${focus}.`:''} 이미 낸 문제와 겹치지 말 것: ${history.filter(h=>h.q).slice(-6).map(h=>h.q.slice(0,50)).join(' / ')}
-JSON만 출력: {"question":"화면용 문제","spoken_question":"음성용 문제(구어체)","answer":"정답 요지","keyIssues":["…"],"points":숫자,"modelAnswer":"화면용 모범답안(소제목 형식, 판례 원문 그대로)","spoken_answer":"음성용 정답 해설 3~5문장"}`);
+  let q=null;
+  if(!focus&&pre&&pre.type===type&&pre.topicId===topic.id)q=await pre.p;
+  pre=null;
+  if(!running)return;
+  if(!q)q=await genQuiz(type,focus);
   quiz={...q,type};history.push({q:q.question});
+  pre={type,topicId:topic.id,p:genQuiz(type,'').catch(()=>null)};
   await speakShow(`${type} 문제입니다. ${q.spoken_question||q.question}`,`[${type}${q.points?` · ${q.points}점`:''}]\n${q.question}`);
+}
+function genQuiz(type,focus){
+  const spec={OX:'명제 하나를 제시하고 O/X로 답하게 한다. answer는 "O" 또는 "X". points 1.',단답형:'조문, 판례 결론, 요건, 효과를 한 단어나 한 문장으로 답하게 한다. points 2~5.',사례형:'짧은 사실관계와 설문 하나. 운전 중 귀로 들을 수 있게 사실관계를 5문장 이내로. points 20~30.',논술형:'핵심 논점 하나를 서술하게 한다. points 25.'}[type];
+  return gem(topic,`[학습 범위] 안에서 ${type} 문제 1개를 출제하라. ${spec}${focus?` 세부 주제: ${focus}.`:''} 이미 낸 문제와 겹치지 말 것: ${history.filter(h=>h.q).slice(-6).map(h=>h.q.slice(0,50)).join(' / ')}
+JSON만 출력: {"question":"화면용 문제","spoken_question":"음성용 문제(구어체)","answer":"정답 요지","keyIssues":["…"],"points":숫자,"modelAnswer":"화면용 모범답안(소제목 형식, 판례 원문 그대로, 15줄 이내로 간결하게)","spoken_answer":"음성용 정답 해설 3~5문장"}`);
 }
 async function handle(heard){
   const s=heard.replace(/\s+/g,'');
