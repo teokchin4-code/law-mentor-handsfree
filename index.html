@@ -107,6 +107,10 @@ main{max-width:760px;margin:auto;padding:16px}
   <label>목소리</label><select id="voice"></select>
   <label>용어 교정 사전 (한 줄에 하나, 틀린말=바른말)</label><textarea id="dict" rows="5" style="width:100%;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)" placeholder="제세자=제삼자"></textarea>
   <p class="sub">읽어 줄 때와 내 말을 알아들을 때 모두 적용됩니다. 예: 음성 인식이 “공동 정범”을 “공동 점범”으로 받아 적으면 <b>공동 점범=공동정범</b>을 추가하세요.</p>
+  <div class="card" style="margin-top:16px"><b>기기 간 옮기기 (백업)</b>
+  <p class="sub" style="margin:4px 0 8px">자료실·주제·문제은행·오답노트를 파일 하나로 내보내고, 다른 기기에서 가져옵니다. API 키는 담기지 않습니다. 가져오면 기존 자료에 합쳐집니다(같은 항목은 새 것으로 바뀜).</p>
+  <div class="row"><button id="exp">내보내기</button><button id="expShare" class="hide">공유로 보내기</button><label style="margin:0"><span class="sub" style="display:inline-flex;align-items:center;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 16px;color:var(--ink);cursor:pointer">가져오기</span><input type="file" id="imp" accept=".json,application/json" class="hide"></label></div>
+  <div class="sub" id="bkMsg" style="margin-top:6px"></div></div>
   <div class="row" style="margin-top:12px"><button class="pri" id="saveSet">저장</button><button id="testVoice">목소리 시험</button><span class="sub" id="setMsg"></span></div>
 </section>
 </main>
@@ -466,6 +470,23 @@ JSON만 출력: {"score":숫자,"total":${quiz.points||10},"written":"화면용 
   await speakShow(`${r.total}점 만점에 ${r.score}점입니다. ${r.spoken} 다음 문제를 원하시면 다음, 궁금한 점은 질문이라고 말씀하세요.`,r.written);
 }
 function saveWrong(q,mine,feedback,score){const{answered,retry,...quiz}=q;wrong=wrong.filter(w=>w.quiz.question!==quiz.question);wrong.push({id:uid(),topicId:topic.id,topicTitle:topic.title,quiz,mine,feedback,score,t:Date.now()});LS.set('wrong',wrong)}
+
+/* ---------- backup ---------- */
+async function backupBlob(){const data={app:'law-mentor-handsfree',v:1,exported:new Date().toISOString(),books:await allBooks(),topics,bank,wrong,dict:cfg.dict??DEF_DICT};
+  return{blob:new Blob([JSON.stringify(data)],{type:'application/json'}),name:`법률멘토-백업-${new Date().toLocaleDateString('sv')}.json`,data}}
+$('#exp').onclick=async()=>{const{blob,name,data}=await backupBlob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  $('#bkMsg').textContent=`${name} 저장 (교재 ${data.books.length} · 주제 ${topics.length} · 문제은행 ${bank.length} · 오답 ${wrong.length}). 다운로드 폴더에서 찾아 다른 기기로 보내세요.`};
+try{if(navigator.canShare&&navigator.canShare({files:[new File(['x'],'t.json',{type:'application/json'})]}))$('#expShare').classList.remove('hide')}catch{}
+$('#expShare').onclick=async()=>{const{blob,name}=await backupBlob();try{await navigator.share({files:[new File([blob],name,{type:'application/json'})],title:name})}catch(e){if(e.name!=='AbortError')$('#bkMsg').textContent='공유하지 못했습니다. 내보내기를 이용하세요.'}};
+$('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());if(d.app!=='law-mentor-handsfree')throw new Error('이 앱의 백업 파일이 아닙니다');
+    for(const b of d.books||[])await putBook(b);
+    const merge=(cur,inc)=>{const m=new Map(cur.map(x=>[x.id,x]));for(const x of inc||[])m.set(x.id,x);return[...m.values()]};
+    topics=merge(topics,d.topics);bank=merge(bank,d.bank);wrong=merge(wrong,d.wrong);LS.set('topics',topics);LS.set('bank',bank);LS.set('wrong',wrong);
+    if(d.dict&&!cfg.dict){cfg.dict=d.dict;LS.set('cfg',cfg)}srcCache={};
+    $('#bkMsg').textContent=`가져오기 완료: 교재 ${(d.books||[]).length} · 주제 ${(d.topics||[]).length} · 문제은행 ${(d.bank||[]).length} · 오답 ${(d.wrong||[]).length}`;render();fillSet()}
+  catch(err){$('#bkMsg').textContent='가져오지 못했습니다: '+err.message}
+  e.target.value=''};
 
 fillSet();render();
 }
