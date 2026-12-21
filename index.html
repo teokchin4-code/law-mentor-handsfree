@@ -60,7 +60,7 @@ main{max-width:760px;margin:auto;padding:16px}
   <button class="pri" id="go">▶ 운전 모드 시작</button>
   <div class="card"><b>말로 하는 명령</b>
   <div class="sub">문제를 읽어 주면 바로 답을 말씀하세요. 길게 답할 때는 끝에 “이상”이라고 하시면 바로 채점합니다.<br>
-  “다음 문제” · “정답” · “다시” · “모범답안” · “AI 첨삭” · “사례형으로 바꿔” · “뇌물죄로 문제 내줘” · “질문, 제3자뇌물수수죄 요건이 뭐야?” · “그만”</div></div>
+  “주제 10” · “주제 3 OX” · “처음부터 다시” · “다음 문제” · “정답” · “다시” · “모범답안” · “AI 첨삭” · “사례형으로 바꿔” · “뇌물죄로 문제 내줘” · “질문, 제3자뇌물수수죄 요건이 뭐야?” · “그만”</div></div>
   <p class="sub">읽는 중에 화면 아무 곳이나 한 번 누르면 읽기를 건너뛰고 바로 듣기로 넘어갑니다. 운전 중에는 화면을 보지 마시고, 출발 전에 시작해 두세요. 화면은 꺼지지 않게 유지됩니다.</p>
 </section>
 
@@ -85,6 +85,8 @@ main{max-width:760px;margin:auto;padding:16px}
   <button class="pri" id="bMake" style="width:100%;margin-top:12px">문제 만들어 저장</button>
   <div id="bProg" class="sub" style="margin-top:8px"></div>
   <div id="bStats"></div>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:16px"><input type="checkbox" id="bSkip" style="width:auto"> 한 번 푼 문제는 다시 내지 않기</label>
+  <p class="sub" style="margin:0">주제의 문제를 다 풀면 알려 드립니다. 다시 풀려면 운전 중 “처음부터 다시”라고 말하거나 아래 <b>풀이 기록 지우기</b>를 누르세요.</p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:16px"><input type="checkbox" id="bAI" style="width:auto"> 단답형이 앱 채점으로 틀리면 AI로 한 번 더 확인 (1회 호출)</label>
   <p class="sub" style="margin:0">음성 인식이 단어를 잘못 받아 적어 억울하게 틀리는 경우를 줄여 줍니다.</p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink);margin-top:16px"><input type="checkbox" id="bFree" style="width:auto"> 사례형·논술형은 무료 자가 점검으로 채점 (0원)</label>
@@ -134,8 +136,11 @@ let bank=LS.get('bank',[]);
 let topics=LS.get('topics',[]),wrong=LS.get('wrong',[]),cfg=LS.get('cfg',{key:'',model:'gemini-3.8-flash',rate:1.1,voice:''}),type='단답형';
 
 /* ---------- IndexedDB for book pages ---------- */
-const idb=new Promise((res,rej)=>{const r=indexedDB.open('hf',1);r.onupgradeneeded=()=>r.result.createObjectStore('books',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const idb=new Promise((res,rej)=>{const r=indexedDB.open('hf',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('books'))d.createObjectStore('books',{keyPath:'id'});if(!d.objectStoreNames.contains('kv'))d.createObjectStore('kv')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const tx=async(mode,fn)=>{const db=await idb;return new Promise((res,rej)=>{const t=db.transaction('books',mode),st=t.objectStore('books');const r=fn(st);t.oncomplete=()=>res(r?.result);t.onerror=()=>rej(t.error)})};
+const kvTx=async(mode,fn)=>{const db=await idb;return new Promise((res,rej)=>{const t=db.transaction('kv',mode),st=t.objectStore('kv');const r=fn(st);t.oncomplete=()=>res(r?.result);t.onerror=()=>rej(t.error)})};
+let bankTimer=null;function saveBank(){clearTimeout(bankTimer);bankTimer=setTimeout(()=>kvTx('readwrite',s=>s.put(bank,'bank')).catch(e=>alert('문제은행을 저장하지 못했습니다: '+e.message)),300)}
+const bankReady=kvTx('readonly',s=>s.get('bank')).then(v=>{if(Array.isArray(v))bank=v;else if(bank.length)kvTx('readwrite',s=>s.put(bank,'bank'));try{localStorage.removeItem('hf_bank')}catch{}render()}).catch(()=>{});
 const putBook=b=>tx('readwrite',s=>s.put(b));const getBook=id=>tx('readonly',s=>s.get(id));const allBooks=()=>tx('readonly',s=>s.getAll());const delBook=id=>tx('readwrite',s=>s.delete(id));
 
 /* ---------- tabs ---------- */
@@ -143,6 +148,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.query
 $('#seg').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;type=b.dataset.t;$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()};
 $('#dTopicSel').onchange=()=>render();$('#bTopic').onchange=()=>renderBank();
 $('#bAI').onchange=e=>{cfg.bankAI=e.target.checked;LS.set('cfg',cfg)};
+$('#bSkip').onchange=e=>{cfg.skipSolved=e.target.checked;LS.set('cfg',cfg)};
 $('#bFree').onchange=e=>{cfg.freeEssay=e.target.checked;LS.set('cfg',cfg)};
 $('#useBank').checked=LS.get('useBank',true);$('#useBank').onchange=e=>LS.set('useBank',e.target.checked);
 
@@ -150,13 +156,13 @@ $('#useBank').checked=LS.get('useBank',true);$('#useBank').onchange=e=>LS.set('u
 function bankFor(tid,ty){return bank.filter(b=>b.topicId===tid&&(!ty||b.type===ty))}
 function renderBank(){
   const sel=$('#bTopic'),cur=sel.value;sel.innerHTML=topics.map(t=>`<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')||'<option value="">자료실에서 PDF를 먼저 추가하세요</option>';if(topics.some(t=>t.id===cur))sel.value=cur;
-  const tid=sel.value;$('#bAI').checked=!!cfg.bankAI;$('#bFree').checked=cfg.freeEssay!==false;
+  const tid=sel.value;$('#bAI').checked=!!cfg.bankAI;$('#bSkip').checked=cfg.skipSolved!==false;$('#bFree').checked=cfg.freeEssay!==false;
   $('#bStats').innerHTML=tid?['OX','단답형','사례형','논술형'].map(ty=>{const xs=bankFor(tid,ty);if(!xs.length)return'';const seen=xs.filter(x=>x.seen).length,ok=xs.reduce((a,x)=>a+(x.ok||0),0),tries=xs.reduce((a,x)=>a+(x.seen||0),0);
-    return`<div class="card"><div class="row"><b style="flex:1">${ty} ${xs.length}문제</b><span class="sub">푼 문제 ${seen} · 정답률 ${tries?Math.round(ok/tries*100):0}%</span><button data-bclr="${ty}">비우기</button></div><details><summary class="sub">문제 보기</summary>${xs.map(x=>`<div class="pv">${x.model&&x.model!==cfg.model?`[${esc(x.model)}로 만듦] `:''}${esc(x.question)}\n→ ${esc(x.answer)}</div>`).join('')}</details></div>`}).join('')||'<p class="sub">이 주제의 문제은행이 비어 있습니다.</p>':'';
+    return`<div class="card"><div class="row"><b style="flex:1">${ty} ${xs.length}문제</b><span class="sub">푼 문제 ${seen} / ${xs.length} · 정답률 ${tries?Math.round(ok/tries*100):0}%</span>${seen?`<button data-breset="${ty}">풀이 기록 지우기</button>`:''}<button data-bclr="${ty}">비우기</button></div><details><summary class="sub">문제 보기</summary>${xs.map(x=>`<div class="pv">${x.model&&x.model!==cfg.model?`[${esc(x.model)}로 만듦] `:''}${esc(x.question)}\n→ ${esc(x.answer)}</div>`).join('')}</details></div>`}).join('')||'<p class="sub">이 주제의 문제은행이 비어 있습니다.</p>':'';
 }
 async function render(){
   renderBank();
-  {const tid=$('#dTopicSel').value||topics[0]?.id;const n=tid?bankFor(tid,type).length:0;$('#bankInfo').textContent=`(${type} ${n}문제 저장됨)`;}
+  {const tid=$('#dTopicSel').value||topics[0]?.id;const xs=tid?bankFor(tid,type):[];const left=xs.filter(x=>!x.seen).length;$('#bankInfo').textContent=xs.length?`(${type} ${xs.length}문제 저장됨 · 안 푼 문제 ${left}개)`:`(${type} 0문제 저장됨)`;}
   $('#needKey').classList.toggle('hide',!!cfg.key);
   $('#noSR').classList.toggle('hide',!!SR);
   const sel=$('#dTopicSel'),cur=sel.value;
@@ -262,7 +268,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 /* ---------- question bank ---------- */
 const SPEC={OX:'명제 하나를 제시하고 O/X로 답하게 한다. answer는 "O" 또는 "X"만. points 1.',단답형:'조문 번호, 판례 결론, 요건, 법률효과, 죄명 등을 한 단어나 짧은 구로 답하게 한다. 답이 하나로 정해지는 문제만 낸다. points 3.',사례형:'짧은 사실관계와 설문 하나. 귀로 들을 수 있게 사실관계를 5문장 이내로. points 20~30.',논술형:'핵심 논점 하나를 서술하게 한다. points 25.'};
-$('#bStats').addEventListener('click',e=>{const b=e.target.closest('[data-bclr]');if(!b)return;if(!confirm(`${b.dataset.bclr} 문제를 모두 지울까요?`))return;const tid=$('#bTopic').value;bank=bank.filter(x=>!(x.topicId===tid&&x.type===b.dataset.bclr));LS.set('bank',bank);render()});
+$('#bStats').addEventListener('click',e=>{const rb=e.target.closest('[data-breset]');if(rb){const tid=$('#bTopic').value;resetSolved(tid,rb.dataset.breset);render();return}
+  const b=e.target.closest('[data-bclr]');if(!b)return;if(!confirm(`${b.dataset.bclr} 문제를 모두 지울까요?`))return;const tid=$('#bTopic').value;bank=bank.filter(x=>!(x.topicId===tid&&x.type===b.dataset.bclr));saveBank();render()});
 $('#bMake').onclick=async()=>{
   if(!cfg.key)return alert('설정에서 Gemini API 키를 넣어 주세요.');
   const t=topics.find(x=>x.id===$('#bTopic').value);if(!t)return;
@@ -276,7 +283,7 @@ $('#bMake').onclick=async()=>{
 JSON만 출력: {"items":[{"question":"화면용 문제","spoken_question":"음성용 문제(구어체)","answer":"정답 요지(단답형은 정답 단어나 구)","accept":["앱 채점용으로 정답으로 인정할 표현 3~8개: 띄어쓰기·약칭·조문 번호 표기 변형 포함(OX는 빈 배열)"],"keywords":["단답형 핵심어 1~3개"],"keyIssues":["채점 쟁점"],"issues":[{"issue":"쟁점명(사례형·논술형만, OX·단답형은 빈 배열)","keywords":["답안에 이 쟁점을 다뤘다면 반드시 나올 핵심어 2~4개: 죄명·법리 용어·조문 번호(예: 제33조)"],"spoken":"이 쟁점의 결론 한 문장(음성용)"}],"points":숫자,"modelAnswer":"화면용 해설(소제목 형식, 판례는 원문 그대로, 10줄 이내)","spoken_answer":"음성용 정답 해설 2~4문장"}]}`);
       const items=(r.items||[]).filter(x=>x&&x.question);if(!items.length)throw new Error('문제를 받지 못했습니다');
       for(const x of items)bank.push({...x,id:uid(),topicId:t.id,type:ty,seen:0,ok:0,model:lastModel});
-      LS.set('bank',bank);made+=items.length;left-=n;renderBank();}
+      saveBank();made+=items.length;left-=n;renderBank();}
   }$('#bProg').textContent=`완료: ${made}문제를 저장했습니다.`}
   catch(err){$('#bProg').textContent=`${made}문제 저장 후 멈춤: ${err.message}`}
   $('#bMake').disabled=false;gemNoteFn=null;render();
@@ -296,9 +303,10 @@ function essayCheck(q,a){
   const res=iss.map(x=>{const kw=(x.keywords||[]).map(norm).filter(Boolean);const hit=kw.filter(k=>na.includes(k)).length;return{...x,ok:kw.length?hit>=(kw.length<=2?1:2):false,hit}});
   return res;
 }
-function pickBank(){const xs=bankFor(topic.id,type).filter(x=>!history.some(h=>h.id===x.id));if(!xs.length)return null;
+function resetSolved(tid,ty){for(const x of bankFor(tid,ty)){x.seen=0;x.ok=0}saveBank()}
+function pickBank(){let xs=bankFor(topic.id,type).filter(x=>!history.some(h=>h.id===x.id));if(cfg.skipSolved!==false)xs=xs.filter(x=>!x.seen);if(!xs.length)return null;
   xs.sort((a,b)=>(a.seen-b.seen)||((a.ok/(a.seen||1))-(b.ok/(b.seen||1)))||Math.random()-.5);const min=xs[0].seen;const pool=xs.filter(x=>x.seen===min);return pool[Math.floor(Math.random()*pool.length)]}
-function markBank(q,ok){const b=bank.find(x=>x.id===q.id);if(!b)return;b.seen=(b.seen||0)+1;if(ok)b.ok=(b.ok||0)+1;LS.set('bank',bank)}
+function markBank(q,ok){const b=bank.find(x=>x.id===q.id);if(!b)return;b.seen=(b.seen||0)+1;if(ok)b.ok=(b.ok||0)+1;saveBank()}
 
 /* ---------- speech ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -402,6 +410,7 @@ async function nextQuestion(focus=''){
   if(wrongQueue.length&&!focus){quiz={...wrongQueue.shift(),retry:true};await speakShow('오답노트 문제입니다. '+quiz.spoken_question,`[${quiz.type} · 다시 풀기]\n${quiz.question}`);return}
   if(useBankNow&&!focus){const b=pickBank();
     if(b){quiz={...b};history.push({q:b.question,id:b.id});await speakShow(`${type} 문제입니다. ${b.spoken_question||b.question}`,`[${type} · 문제은행]\n${b.question}`);return}
+    if(cfg.skipSolved!==false&&bankFor(topic.id,type).length){quiz=null;await speakShow(`${topicName(topic)}의 ${type} 문제를 모두 푸셨습니다. 다른 유형이나 다른 주제를 말씀하시거나, 처음부터 다시라고 말씀하세요.`);return}
     if(!cfg.key){await speakShow(`문제은행의 ${type} 문제를 모두 풀었습니다. 수고하셨습니다.`);stopDrive();return}
     await speakShow(`문제은행의 ${type} 문제를 모두 풀어서, 지금부터는 새로 만들어 냅니다.`);useBankNow=false}
   state('🤔 문제 만드는 중');show('');
@@ -419,12 +428,33 @@ function genQuiz(type,focus){
   return gem(topic,`[학습 범위] 안에서 ${type} 문제 1개를 출제하라. ${spec}${focus?` 세부 주제: ${focus}.`:''} 이미 낸 문제와 겹치지 말 것: ${history.filter(h=>h.q).slice(-6).map(h=>h.q.slice(0,50)).join(' / ')}
 JSON만 출력: {"question":"화면용 문제","spoken_question":"음성용 문제(구어체)","answer":"정답 요지","keyIssues":["…"],"points":숫자,"modelAnswer":"화면용 모범답안(소제목 형식, 판례 원문 그대로, 15줄 이내로 간결하게)","spoken_answer":"음성용 정답 해설 3~5문장"}`);
 }
+const KNUM={영:0,공:0,일:1,하나:1,이:2,둘:2,삼:3,셋:3,사:4,넷:4,오:5,육:6,륙:6,칠:7,팔:8,구:9};
+function koNum(t){if(/^\d+$/.test(t))return+t;let n=0,cur=0;for(const ch of t){if(ch==='백'){n+=(cur||1)*100;cur=0}else if(ch==='십'){n+=(cur||1)*10;cur=0}else if(ch in KNUM)cur=KNUM[ch];else return NaN}return n+cur}
+function topicName(t){const m=String(t.title).match(/^주제\s*(\d+)/);return m?`주제 ${m[1]}`:t.title}
+function findTopicNo(n){const sameBook=topic?topics.filter(t=>t.bookId===topic.bookId):[];
+  const hit=xs=>xs.find(t=>t.no===n)||xs.find(t=>new RegExp('^주제\\s*'+n+'(\\D|$)').test(t.title));
+  return hit(sameBook)||hit(topics)}
+async function switchTopic(t,ty){
+  if(quiz&&!quiz.answered&&quiz.question)saveWrong(quiz,'(넘어감)','넘어간 문제',`0 / ${quiz.points||''}`);
+  topic=t;$('#dTopicSel').value=t.id;if(ty){type=ty;$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===type))}
+  history=[];pre=null;quiz=null;wrongQueue=[];useBankNow=$('#useBank').checked;srcCache={};
+  $('#dTopic').textContent=`${t.title} · ${type}`;
+  const xs=bankFor(t.id,type),left=xs.filter(x=>!x.seen).length;
+  await speakShow(`${t.title.replace(/^주제\s*\d+\.\s*/,topicName(t)+', ')}. ${type} 문제입니다.${xs.length?` 남은 문제는 ${xs.length} 중 ${left}입니다.`:''}`);
+  await nextQuestion();
+}
 async function handle(heard){
   const s=heard.replace(/\s+/g,'');
+  const tn=s.match(/^주제(\d+|[영공일이삼사오육륙칠팔구십백]+)(?:번)?(.*)$/);
+  if(tn&&s.length<25){const n=koNum(tn[1]);const t=Number.isFinite(n)&&findTopicNo(n);
+    if(!t){await speakShow(`주제 ${tn[1]}을 찾지 못했습니다. 자료실의 주제 번호를 확인해 주세요.`);return}
+    const r=tn[2],ty=/오엑스|OX|ox|오x/i.test(r)?'OX':/단답/.test(r)?'단답형':/사례|서술/.test(r)?'사례형':/논술|논설/.test(r)?'논술형':'';
+    await switchTopic(t,ty);return}
+  if(/^(처음부터다시|다시풀기|기록지워|풀이기록지워|초기화)/.test(s)&&s.length<15){resetSolved(topic.id,type);history=[];useBankNow=$('#useBank').checked;await speakShow(`${topicName(topic)}의 ${type} 풀이 기록을 지웠습니다. 처음부터 다시 냅니다.`);await nextQuestion();return}
   if(/^(그만|종료|멈춰|정지|끝내)/.test(s)&&s.length<10){await speakShow('수고하셨습니다. 종료합니다.');stopDrive();return}
   if(/^다시(읽어|말해|한번)?/.test(s)&&s.length<10){await speakShow(lastSpoken);return}
-  const tm=heard.match(/(오\s*엑스|OX|단답|사례|논술)/i);
-  if(tm&&/(바꿔|문제|으로|로)/.test(s)&&s.length<40){type={단답:'단답형',사례:'사례형',논술:'논술형'}[tm[1]]||'OX';$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===type));$('#dTopic').textContent=`${topic.title} · ${type}`;}
+  const tm=heard.match(/(오\s*엑스|OX|단답|사례|서술|논술|논설)/i);
+  if(tm&&/(바꿔|문제|으로|로)/.test(s)&&s.length<40){type={단답:'단답형',사례:'사례형',서술:'사례형',논술:'논술형',논설:'논술형'}[tm[1]]||'OX';useBankNow=$('#useBank').checked;history=[];$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===type));$('#dTopic').textContent=`${topic.title} · ${type}`;}
   if(/^(다음|넘어가|패스|다른문제)/.test(s)&&s.length<12||tm&&/(바꿔|문제)/.test(s)&&s.length<40){if(quiz&&!quiz.answered)saveWrong(quiz,'(넘어감)','넘어간 문제',`0 / ${quiz.points||''}`);await nextQuestion();return}
   const fm=heard.match(/^(.+?)(?:에\s*대해서?|에\s*관해서?|관련해서?|로|으로)?\s*문제\s*(?:좀|하나)?\s*(?:내|출제|만들)/);
   if(fm&&!tm&&s.length<50){await nextQuestion(fm[1].trim());return}
@@ -482,7 +512,7 @@ $('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());if(d.app!=='law-mentor-handsfree')throw new Error('이 앱의 백업 파일이 아닙니다');
     for(const b of d.books||[])await putBook(b);
     const merge=(cur,inc)=>{const m=new Map(cur.map(x=>[x.id,x]));for(const x of inc||[])m.set(x.id,x);return[...m.values()]};
-    topics=merge(topics,d.topics);bank=merge(bank,d.bank);wrong=merge(wrong,d.wrong);LS.set('topics',topics);LS.set('bank',bank);LS.set('wrong',wrong);
+    topics=merge(topics,d.topics);{const old=new Map(bank.map(x=>[x.id,x]));bank=merge(bank,(d.bank||[]).map(x=>{const o=old.get(x.id);return o&&d.keepProgress?{...x,seen:o.seen||0,ok:o.ok||0}:x}))}wrong=merge(wrong,d.wrong);LS.set('topics',topics);saveBank();LS.set('wrong',wrong);
     if(d.dict&&!cfg.dict){cfg.dict=d.dict;LS.set('cfg',cfg)}srcCache={};
     $('#bkMsg').textContent=`가져오기 완료: 교재 ${(d.books||[]).length} · 주제 ${(d.topics||[]).length} · 문제은행 ${(d.bank||[]).length} · 오답 ${(d.wrong||[]).length}`;render();fillSet()}
   catch(err){$('#bkMsg').textContent='가져오지 못했습니다: '+err.message}
