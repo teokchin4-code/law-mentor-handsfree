@@ -33,6 +33,10 @@ main{max-width:760px;margin:auto;padding:16px}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:6px}
 .seg button{flex:1;border:0;border-radius:0;padding:0 6px}
 .seg button.on{background:var(--ink);color:var(--bg);font-weight:700}
+.tlist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.tlist .ti{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer;min-height:44px}
+.tlist .ti:last-child{border-bottom:0}.tlist .ti .tt{flex:1}.tlist .ti .tg{font-size:14px;color:var(--mut);white-space:nowrap}
+.tlist .ti.on{background:var(--ink);color:var(--bg)}.tlist .ti.on .tg{color:var(--bg)}.tlist .ti.done:not(.on) .tt{color:var(--mut)}
 #go{width:100%;min-height:96px;font-size:26px;margin-top:18px;border-radius:18px}
 /* drive screen */
 #drive{position:fixed;inset:0;background:#120b0d;color:#fff;display:flex;flex-direction:column;padding:20px;gap:14px;z-index:5}
@@ -52,9 +56,10 @@ main{max-width:760px;margin:auto;padding:16px}
 <section id="drive0">
   <div id="needKey" class="warn hide">먼저 <b>설정</b>에서 Gemini API 키를 넣어 주세요.</div>
   <div id="noSR" class="warn hide">이 브라우저는 음성 인식을 지원하지 않습니다. 안드로이드 크롬에서 열어 주세요.</div>
-  <label>주제</label><select id="dTopicSel"></select>
+  <label>교재(과목)</label><select id="dBookSel"></select>
   <label>문제 유형</label>
   <div class="seg" id="seg"><button data-t="OX">OX</button><button data-t="단답형" class="on">단답형</button><button data-t="사례형">사례형</button><button data-t="논술형">논술형</button></div>
+  <label>주제 <span class="sub" id="dTopicCnt"></span></label><select id="dTopicSel" class="hide"></select><div id="dTopicList" class="tlist"></div>
   <label><input type="checkbox" id="useBank" style="width:auto"> 문제은행에서 출제 <span id="bankInfo"></span></label>
   <label><input type="checkbox" id="useWrong" style="width:auto"> 오답노트 문제부터 다시 풀기</label>
   <button class="pri" id="go">▶ 운전 모드 시작</button>
@@ -149,7 +154,26 @@ const putBook=b=>tx('readwrite',s=>s.put(b));const getBook=id=>tx('readonly',s=>
 /* ---------- tabs ---------- */
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));for(const id of['drive0','lib','bank','wrong','set'])$('#'+id).classList.toggle('hide',id!==b.dataset.v);render()});
 $('#seg').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;type=b.dataset.t;$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()};
-$('#dTopicSel').onchange=()=>render();$('#bTopic').onchange=()=>renderBank();
+$('#dTopicSel').onchange=()=>render();
+let pickScroll=true;
+$('#dBookSel').onchange=e=>{const g=topicGroups().find(x=>x.id===e.target.value);if(!g)return;LS.set('dBook',g.id);const last=LS.get('dLast',{})[g.id];
+  $('#dTopicSel').value=(g.ts.find(t=>t.id===last)||g.ts[0]).id;pickScroll=true;render()};
+$('#dTopicList').addEventListener('click',e=>{const it=e.target.closest('[data-tid]');if(!it)return;const t=topics.find(x=>x.id===it.dataset.tid);if(!t)return;
+  $('#dTopicSel').value=t.id;const m=LS.get('dLast',{});m[t.bookId||'_']=t.id;LS.set('dLast',m);render()});
+function renderPicker(){
+  const sel=$('#dTopicSel'),cur=sel.value;sel.innerHTML=topicOptions();
+  const gs=topicGroups();if(!gs.length){$('#dBookSel').innerHTML='<option value="">자료실에서 교재를 먼저 추가하세요</option>';$('#dTopicList').innerHTML='<p class="sub" style="padding:12px">아직 주제가 없습니다.</p>';$('#dTopicCnt').textContent='';return}
+  let t=topics.find(x=>x.id===cur);
+  if(!t){const g0=gs.find(x=>x.id===LS.get('dBook',''))||gs[0];const last=LS.get('dLast',{})[g0.id];t=g0.ts.find(x=>x.id===last)||g0.ts[0]}
+  sel.value=t.id;const g=gs.find(x=>x.id===(t.bookId||'_'))||gs[0];
+  $('#dBookSel').innerHTML=gs.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (주제 ${x.ts.length}개)</option>`).join('');$('#dBookSel').value=g.id;
+  let doneN=0;
+  $('#dTopicList').innerHTML=g.ts.map(x=>{const xs=bankFor(x.id,type),left=xs.filter(b=>!b.seen).length,done=xs.length&&!left;if(done)doneN++;
+    const tag=!xs.length?'문제은행 없음':done?'✅ 다 풂':`안 푼 ${left} / ${xs.length}`;
+    return`<div class="ti${x.id===t.id?' on':''}${done?' done':''}" data-tid="${esc(x.id)}"><span class="tt">${esc(x.title)}</span><span class="tg">${tag}</span></div>`}).join('');
+  $('#dTopicCnt').textContent=`· ${type} 기준 ${g.ts.length}개 중 ${doneN}개 다 풂`;
+  if(pickScroll){pickScroll=false;const L=$('#dTopicList'),on=L.querySelector('.ti.on');if(on)L.scrollTop=on.offsetTop-L.offsetTop-L.clientHeight/3}
+}$('#bTopic').onchange=()=>renderBank();
 $('#bAI').onchange=e=>{cfg.bankAI=e.target.checked;LS.set('cfg',cfg)};
 $('#bSkip').onchange=e=>{cfg.skipSolved=e.target.checked;LS.set('cfg',cfg)};
 $('#bFree').onchange=e=>{cfg.freeEssay=e.target.checked;LS.set('cfg',cfg)};
@@ -168,13 +192,10 @@ function renderBank(){
     return`<div class="card"><div class="row"><b style="flex:1">${ty} ${xs.length}문제</b><span class="sub">푼 문제 ${seen} / ${xs.length} · 정답률 ${tries?Math.round(ok/tries*100):0}%</span>${seen?`<button data-breset="${ty}">풀이 기록 지우기</button>`:''}<button data-bclr="${ty}">비우기</button></div><details><summary class="sub">문제 보기</summary>${xs.map(x=>`<div class="pv">${x.model&&x.model!==cfg.model?`[${esc(x.model)}로 만듦] `:''}${esc(x.question)}\n→ ${esc(x.answer)}</div>`).join('')}</details></div>`}).join('')||'<p class="sub">이 주제의 문제은행이 비어 있습니다.</p>':'';
 }
 async function render(){
-  renderBank();
+  renderBank();renderPicker();
   {const tid=$('#dTopicSel').value||topics[0]?.id;const xs=tid?bankFor(tid,type):[];const left=xs.filter(x=>!x.seen).length;$('#bankInfo').textContent=xs.length?`(${type} ${xs.length}문제 저장됨 · 안 푼 문제 ${left}개)`:`(${type} 0문제 저장됨)`;}
   $('#needKey').classList.toggle('hide',!!cfg.key);
   $('#noSR').classList.toggle('hide',!!SR);
-  const sel=$('#dTopicSel'),cur=sel.value;
-  sel.innerHTML=topicOptions();
-  if(topics.some(t=>t.id===cur))sel.value=cur;
   const books=await allBooks(),unitOf=id=>(books.find(b=>b.id===id)||{}).unit||'쪽',open=LS.get('libOpen',{});
   const rng=t=>unitOf(t.bookId)==='문제'?(t.from===t.to?`문제 ${t.from}`:`문제 ${t.from}~${t.to}`):`PDF ${t.from}~${t.to}쪽`;
   const gs=topicGroups();
