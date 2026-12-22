@@ -113,7 +113,7 @@ main{max-width:760px;margin:auto;padding:16px}
   <p class="sub" style="margin:0">켜면 다음 문제가 거의 바로 나오지만, 도중에 그만두거나 유형을 바꾸면 미리 만든 문제 1개 분량의 비용이 버려집니다.</p>
   <label>서버가 바쁠 때 다른 모델로 전환</label><select id="fallback"><option value="flash">Gemini 3.6 Flash까지만 (권장)</option><option value="lite">Flash-Lite까지 (가장 잘 됨, 품질은 낮을 수 있음)</option><option value="off">전환 안 함 (품질 우선, 실패할 수 있음)</option></select>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="homeListen" style="width:auto"> 앱을 열면 바로 음성 명령 듣기</label>
-  <p class="sub" style="margin:0">오른쪽 아래 🎤를 누르거나 앱을 열면 “운전 모드”, “자료실”, “설정”, “민사소송법쟁점 주제 1”, “주제 3 OX 시작” 같은 말로 바로 이동합니다. 마이크 권한을 한 번 허용해 두어야 합니다.</p>
+  <p class="sub" style="margin:0">오른쪽 아래 🎤를 한 번 누르거나 앱을 열면 끌 때까지 계속 들으며 “운전 모드”, “자료실”, “설정”, “민사소송법쟁점 주제 1”, “주제 3 OX 시작” 같은 말로 바로 이동합니다. 마이크 권한을 한 번 허용해 두어야 합니다.</p>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="barge" style="width:auto"> 읽는 중에도 명령 듣기 (실험)</label>
   <p class="sub" style="margin:0">읽는 도중 “다음”, “정답”, “다시”, “그만” 같은 짧은 명령을 알아듣고 바로 끊습니다. 휴대폰 스피커로 들으면 앱이 자기 목소리를 듣고 오작동할 수 있어 <b>차량 블루투스나 이어폰</b>에서 권합니다. 기종에 따라 읽기가 끊기거나 효과음이 날 수 있습니다.</p>
   <label>읽는 속도 <span id="rateV"></span></label><input type="range" id="rate" min="0.8" max="1.6" step="0.1" value="1.1">
@@ -546,10 +546,11 @@ const TABS=[[/운전/, 'drive0','운전 모드로'],[/자료실|교재/, 'lib','
 let hRec=null,hTimer=null;
 function hToast(t,ms=4000){const el=$('#hToast');el.textContent=t;el.classList.remove('hide');clearTimeout(hTimer);hTimer=setTimeout(()=>el.classList.add('hide'),ms)}
 const canSpeak=()=>!navigator.userActivation||navigator.userActivation.hasBeenActive;
-function hSay(t){hToast(t);if(canSpeak()){try{say(t)}catch{}}}
+async function hSay(t){hToast(t);if(canSpeak()){hStopRec();try{await say(t)}catch{}}setTimeout(hStart,300)}
 function goTab(v){document.querySelector(`nav button[data-v="${v}"]`)?.click()}
 function homeCommand(raw){
   const heard=dictFix(raw),s=heard.replace(/\s+/g,'');if(!s)return false;
+  if(/^(마이크|듣기)(꺼|끄|중지|그만)|^그만들어/.test(s)){hOff();hToast('음성 명령을 껐습니다. 🎤를 누르면 다시 켜집니다.');return true}
   const tn=s.match(/주제(\d+|[영공일이삼사오육륙칠팔구십백]+)(?:번)?(.*)$/);
   if(tn){const n=koNum(tn[1]);const pre=s.slice(0,s.indexOf('주제'));const gs=topicGroups();
     let g=null;if(pre.length>=2)g=gs.find(x=>{const tt=x.title.replace(/\s+/g,'');return tt.includes(pre)||pre.includes(tt)});
@@ -561,7 +562,7 @@ function homeCommand(raw){
     if(ty){type=ty;$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===type))}
     $('#dTopicSel').value=t.id;const m=LS.get('dLast',{});m[t.bookId||'_']=t.id;LS.set('dLast',m);LS.set('dBook',t.bookId||'_');pickScroll=true;goTab('drive0');render();
     if(/시작|풀자|풀어|출발/.test(r)){startDriveSoon(`${t.title}, ${type}`);return true}
-    hSay(`${t.title}, ${type}을 골랐습니다. 시작이라고 말씀하시거나 시작 버튼을 누르세요.`);return true}
+    hSay(`${t.title}, ${type}${type==='OX'?'를':'을'} 골랐습니다. 시작이라고 말씀하시거나 시작 버튼을 누르세요.`);return true}
   if(/^(운전)?(모드)?(시작|출발|풀자)/.test(s)&&s.length<12){goTab('drive0');startDriveSoon('');return true}
   for(const[re,v,name]of TABS)if(re.test(s)&&s.length<15){goTab(v);hSay(`${name} 이동했습니다.`);return true}
   hSay(`“${heard}”를 알아듣지 못했습니다. 예: 운전 모드, 자료실, 주제 3 OX 시작`);return true}
@@ -569,19 +570,25 @@ function startDriveSoon(label){
   if(canSpeak()){hToast(`${label||'운전 모드'} 시작`);setTimeout(()=>$('#go').click(),300);return}
   const o=$('#hTap');o.textContent=`${label?label+'\n\n':''}화면을 한 번 누르면 시작합니다`;o.style.whiteSpace='pre-line';o.classList.remove('hide');
   o.onclick=()=>{o.classList.add('hide');$('#go').click()}}
-function homeListen(){
-  if(!SR||driving)return;if(hRec){try{hRec.abort()}catch{}hRec=null;$('#hMic').classList.remove('on');return}
-  const r=new SR();hRec=r;r.lang='ko-KR';r.continuous=false;r.interimResults=false;$('#hMic').classList.add('on');hToast('🎤 듣고 있습니다…',8000);
-  let got=false;r.onresult=e=>{got=true;const t=(e.results[0]?.[0]?.transcript||'').trim();hRec=null;$('#hMic').classList.remove('on');homeCommand(t)};
-  r.onerror=e=>{if(e.error==='not-allowed')hToast('마이크 권한을 허용해 주세요 (주소창 자물쇠 아이콘).')};
-  r.onend=()=>{if(hRec===r){hRec=null;$('#hMic').classList.remove('on');if(!got)$('#hToast').classList.add('hide')}};
-  try{r.start()}catch{hRec=null;$('#hMic').classList.remove('on')}}
+let hOn=false;
+function hStopRec(){const r=hRec;hRec=null;try{r&&r.abort()}catch{}}
+function hOff(){hOn=false;hStopRec();$('#hMic').classList.remove('on');$('#hMic').title='말로 이동 (꺼짐)'}
+function hStart(){
+  if(!SR||!hOn||driving||hRec||speaking||document.visibilityState!=='visible')return;
+  const r=new SR();hRec=r;r.lang='ko-KR';r.continuous=false;r.interimResults=false;
+  r.onresult=e=>{const t=(e.results[0]?.[0]?.transcript||'').trim();if(hRec===r)hRec=null;try{r.abort()}catch{}if(t)homeCommand(t);else setTimeout(hStart,250)};
+  r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){hOff();hToast('마이크 권한을 허용해 주세요 (주소창 자물쇠 아이콘).')}};
+  r.onend=()=>{if(hRec===r){hRec=null;setTimeout(hStart,250)}};
+  try{r.start()}catch{hRec=null;setTimeout(hStart,1000)}}
+function hOnNow(){hOn=true;$('#hMic').classList.add('on');$('#hMic').title='음성 명령 듣는 중 (누르면 끔)';hStart()}
+function homeListen(){if(hOn){hOff();hToast('음성 명령을 껐습니다.');return}hOnNow();hToast('🎤 계속 듣고 있습니다. 다시 누르거나 “마이크 꺼”라고 하면 멈춥니다.',5000)}
 $('#hMic').onclick=homeListen;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')setTimeout(hStart,500);else hStopRec()});
 if(!SR)$('#hMic').classList.add('hide');
 $('#homeListen').checked=cfg.homeListen!==false;$('#homeListen').onchange=e=>{cfg.homeListen=e.target.checked;LS.set('cfg',cfg)};
-(async()=>{if(!SR||cfg.homeListen===false)return;try{const st=await navigator.permissions.query({name:'microphone'});if(st.state==='granted')setTimeout(homeListen,700)}catch{}})();
+(async()=>{if(!SR||cfg.homeListen===false)return;try{const st=await navigator.permissions.query({name:'microphone'});if(st.state==='granted')setTimeout(hOnNow,700)}catch{}})();
 // 운전 중에는 마이크 버튼 숨김
-new MutationObserver(()=>$('#hMic').classList.toggle('hide',!SR||!$('#drive').classList.contains('hide'))).observe($('#drive'),{attributes:true,attributeFilter:['class']});
+new MutationObserver(()=>{const dr=!$('#drive').classList.contains('hide');$('#hMic').classList.toggle('hide',!SR||dr);if(dr)hStopRec();else setTimeout(hStart,800)}).observe($('#drive'),{attributes:true,attributeFilter:['class']});
 
 /* ---------- backup ---------- */
 async function backupBlob(){const data={app:'law-mentor-handsfree',v:1,exported:new Date().toISOString(),books:await allBooks(),topics,bank,wrong,dict:cfg.dict??DEF_DICT};
