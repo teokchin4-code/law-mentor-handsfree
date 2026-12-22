@@ -156,9 +156,13 @@ $('#bFree').onchange=e=>{cfg.freeEssay=e.target.checked;LS.set('cfg',cfg)};
 $('#useBank').checked=LS.get('useBank',true);$('#useBank').onchange=e=>LS.set('useBank',e.target.checked);
 
 /* ---------- render ---------- */
+function topicGroups(){const g=new Map();for(const t of topics){const k=t.bookId||'_';if(!g.has(k))g.set(k,{id:k,title:t.bookTitle||'기타',ts:[]});g.get(k).ts.push(t)}
+  for(const x of g.values())if(x.ts.every(t=>Number.isFinite(t.no)))x.ts.sort((a,b)=>a.no-b.no);return[...g.values()]}
+function topicOptions(){const gs=topicGroups();if(!gs.length)return'<option value="">자료실에서 PDF를 먼저 추가하세요</option>';
+  const opt=t=>`<option value="${esc(t.id)}">${esc(t.title)}</option>`;return gs.length===1?gs[0].ts.map(opt).join(''):gs.map(x=>`<optgroup label="${esc(x.title)}">${x.ts.map(opt).join('')}</optgroup>`).join('')}
 function bankFor(tid,ty){return bank.filter(b=>b.topicId===tid&&(!ty||b.type===ty))}
 function renderBank(){
-  const sel=$('#bTopic'),cur=sel.value;sel.innerHTML=topics.map(t=>`<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('')||'<option value="">자료실에서 PDF를 먼저 추가하세요</option>';if(topics.some(t=>t.id===cur))sel.value=cur;
+  const sel=$('#bTopic'),cur=sel.value;sel.innerHTML=topicOptions();if(topics.some(t=>t.id===cur))sel.value=cur;
   const tid=sel.value;$('#bAI').checked=!!cfg.bankAI;$('#bSkip').checked=cfg.skipSolved!==false;$('#bFree').checked=cfg.freeEssay!==false;
   $('#bStats').innerHTML=tid?['OX','단답형','사례형','논술형'].map(ty=>{const xs=bankFor(tid,ty);if(!xs.length)return'';const seen=xs.filter(x=>x.seen).length,ok=xs.reduce((a,x)=>a+(x.ok||0),0),tries=xs.reduce((a,x)=>a+(x.seen||0),0);
     return`<div class="card"><div class="row"><b style="flex:1">${ty} ${xs.length}문제</b><span class="sub">푼 문제 ${seen} / ${xs.length} · 정답률 ${tries?Math.round(ok/tries*100):0}%</span>${seen?`<button data-breset="${ty}">풀이 기록 지우기</button>`:''}<button data-bclr="${ty}">비우기</button></div><details><summary class="sub">문제 보기</summary>${xs.map(x=>`<div class="pv">${x.model&&x.model!==cfg.model?`[${esc(x.model)}로 만듦] `:''}${esc(x.question)}\n→ ${esc(x.answer)}</div>`).join('')}</details></div>`}).join('')||'<p class="sub">이 주제의 문제은행이 비어 있습니다.</p>':'';
@@ -169,16 +173,21 @@ async function render(){
   $('#needKey').classList.toggle('hide',!!cfg.key);
   $('#noSR').classList.toggle('hide',!!SR);
   const sel=$('#dTopicSel'),cur=sel.value;
-  sel.innerHTML=topics.length?topics.map(t=>`<option value="${esc(t.id)}">${esc(t.title)}</option>`).join(''):'<option value="">자료실에서 PDF를 먼저 추가하세요</option>';
+  sel.innerHTML=topicOptions();
   if(topics.some(t=>t.id===cur))sel.value=cur;
-  $('#topicList').innerHTML=topics.map(t=>`<div class="card row"><div style="flex:1"><b>${esc(t.title)}</b><div class="sub">${esc(t.bookTitle)} · PDF ${t.from}~${t.to}쪽</div></div><button data-dt="${esc(t.id)}">삭제</button></div>`).join('')||'<p class="sub">아직 주제가 없습니다.</p>';
-  const books=await allBooks();
-  $('#bookList').innerHTML=books.map(b=>`<div class="card"><div class="row"><div style="flex:1"><b>${esc(b.title)}</b><div class="sub">${b.pages.length}쪽</div></div><button data-db="${esc(b.id)}">삭제</button></div>
+  const books=await allBooks(),unitOf=id=>(books.find(b=>b.id===id)||{}).unit||'쪽',open=LS.get('libOpen',{});
+  const rng=t=>unitOf(t.bookId)==='문제'?(t.from===t.to?`문제 ${t.from}`:`문제 ${t.from}~${t.to}`):`PDF ${t.from}~${t.to}쪽`;
+  const gs=topicGroups();
+  $('#topicList').innerHTML=gs.map(g=>{const ids=new Set(g.ts.map(t=>t.id)),bs=bank.filter(x=>ids.has(x.topicId));const solved=bs.filter(x=>x.seen).length;
+    return`<details class="card" data-bk="${esc(g.id)}"${(open[g.id]??(gs.length===1&&g.ts.length<=10))?' open':''}><summary style="cursor:pointer"><b style="font-size:19px">📘 ${esc(g.title)}</b> <span class="sub">주제 ${g.ts.length}개${bs.length?` · 문제은행 ${bs.length}문항 (푼 문제 ${solved})`:''}</span></summary>
+    ${g.ts.map(t=>`<div class="row" style="border-top:1px solid var(--line);padding:8px 0"><div style="flex:1"><b>${esc(t.title)}</b><div class="sub">${rng(t)}</div></div><button data-dt="${esc(t.id)}">삭제</button></div>`).join('')}</details>`}).join('')||'<p class="sub">아직 주제가 없습니다.</p>';
+  $('#bookList').innerHTML=books.map(b=>`<div class="card"><div class="row"><div style="flex:1"><b>${esc(b.title)}</b><div class="sub">${b.pages.length}${b.unit==='문제'?'문제':'쪽'}</div></div><button data-db="${esc(b.id)}">삭제</button></div>
    <div class="grid3"><div><label>시작 쪽(교재)</label><input type="number" inputmode="numeric" data-f value="1"></div><div><label>끝 쪽(교재)</label><input type="number" inputmode="numeric" data-z value="${b.pages.length}"></div><div><label>보정(PDF−교재)</label><input type="number" inputmode="numeric" data-o value="${b.offset||0}"></div></div>
    <label>주제명</label><div class="row"><input data-n style="flex:1" placeholder="예: 뇌물죄의 공동정범"><button class="pri" data-mk="${esc(b.id)}">주제 만들기</button></div><div class="pv hide" data-pv></div></div>`).join('')||'<p class="sub">아직 교재가 없습니다.</p>';
   $('#wrongList').innerHTML=wrong.length?wrong.slice().reverse().map(w=>`<div class="card"><div class="sub">${esc(w.topicTitle)} · ${esc(w.quiz.type)} · ${esc(w.score||'')}</div><div class="msg">${esc(w.quiz.question)}</div><details><summary class="sub">내 답과 첨삭</summary><div class="pv">${esc(w.mine)}</div><div class="msg" style="margin-top:6px">${esc(w.feedback)}</div></details><button data-dw="${esc(w.id)}" style="margin-top:6px">삭제</button></div>`).join(''):'<p class="sub">60% 미만으로 채점된 문제가 여기에 모입니다.</p>';
 }
 $('#lib').addEventListener('input',async e=>{const c=e.target.closest('.card');if(!c||!c.querySelector('[data-mk]'))return;const b=await getBook(c.querySelector('[data-mk]').dataset.mk);const off=+c.querySelector('[data-o]').value||0,a=+c.querySelector('[data-f]').value,z=+c.querySelector('[data-z]').value||a,pv=c.querySelector('[data-pv]');if(!a){pv.classList.add('hide');return}pv.classList.remove('hide');const pa=a+off,pz=z+off;pv.textContent=pa<1||pz>b.pages.length||pz<pa?`범위 오류 (PDF ${pa}~${pz}쪽 / 전체 ${b.pages.length}쪽)`:`[${a}쪽 시작] ${(b.pages[pa-1]||'').slice(0,160)}\n…\n[${z}쪽 끝] …${(b.pages[pz-1]||'').slice(-160)}`});
+$('#topicList').addEventListener('toggle',e=>{const d=e.target.closest&&e.target.closest('[data-bk]');if(!d)return;const o=LS.get('libOpen',{});o[d.dataset.bk]=d.open;LS.set('libOpen',o)},true);
 $('#lib').addEventListener('click',async e=>{
   const dt=e.target.closest('[data-dt]'),db=e.target.closest('[data-db]'),mk=e.target.closest('[data-mk]');
   if(dt){topics=topics.filter(t=>t.id!==dt.dataset.dt);LS.set('topics',topics);render()}
