@@ -114,7 +114,7 @@ main{max-width:760px;margin:auto;padding:16px}
   <label>서버가 바쁠 때 다른 모델로 전환</label><select id="fallback"><option value="flash">Gemini 3.6 Flash까지만 (권장)</option><option value="lite">Flash-Lite까지 (가장 잘 됨, 품질은 낮을 수 있음)</option><option value="off">전환 안 함 (품질 우선, 실패할 수 있음)</option></select>
   <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="homeListen" style="width:auto"> 앱을 열면 바로 음성 명령 듣기</label>
   <p class="sub" style="margin:0">오른쪽 아래 🎤를 한 번 누르거나 앱을 열면 끌 때까지 계속 들으며 “운전 모드”, “자료실”, “설정”, “민사소송법쟁점 주제 1”, “주제 3 OX 시작” 같은 말로 바로 이동합니다. 마이크 권한을 한 번 허용해 두어야 합니다.</p>
-  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="barge" style="width:auto"> 읽는 중에도 명령 듣기 (실험)</label>
+  <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="barge" style="width:auto"> 읽는 중에도 명령 듣기 (말하면 바로 읽기를 멈추고 실행)</label>
   <p class="sub" style="margin:0">읽는 도중 “다음”, “정답”, “다시”, “그만” 같은 짧은 명령을 알아듣고 바로 끊습니다. 휴대폰 스피커로 들으면 앱이 자기 목소리를 듣고 오작동할 수 있어 <b>차량 블루투스나 이어폰</b>에서 권합니다. 기종에 따라 읽기가 끊기거나 효과음이 날 수 있습니다.</p>
   <label>읽는 속도 <span id="rateV"></span></label><input type="range" id="rate" min="0.8" max="1.6" step="0.1" value="1.1">
   <label>목소리</label><select id="voice"></select>
@@ -259,7 +259,7 @@ $('#files').onchange=async e=>{
 /* ---------- settings ---------- */
 function fillSet(){$('#key').value=cfg.key;$('#keyTail').textContent=cfg.key?`지금 쓰는 키: …${cfg.key.slice(-4)} (AI Studio 키 목록의 끝 4자리와 비교하세요)`:'저장된 키가 없습니다.';$('#rate').value=cfg.rate;$('#rateV').textContent=cfg.rate+'배';
   const m=$('#model');if(!m.options.length)m.innerHTML=['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite'].map(x=>`<option>${x}</option>`).join('');if(![...m.options].some(o=>o.value===cfg.model))m.insertAdjacentHTML('afterbegin',`<option>${esc(cfg.model)}</option>`);m.value=cfg.model;
-  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT;$('#think').value=cfg.think||'low';$('#prefetch').checked=cfg.prefetch!==false;$('#fallback').value=cfg.fallback||'flash';$('#barge').checked=!!cfg.barge}
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('ko'));$('#voice').innerHTML='<option value="">기본 한국어 목소리</option>'+vs.map(v=>`<option value="${esc(v.name)}">${esc(v.name)}</option>`).join('');$('#voice').value=cfg.voice||'';$('#dict').value=cfg.dict??DEF_DICT;$('#think').value=cfg.think||'low';$('#prefetch').checked=cfg.prefetch!==false;$('#fallback').value=cfg.fallback||'flash';$('#barge').checked=cfg.barge!==false}
 speechSynthesis.onvoiceschanged=fillSet;
 $('#rate').oninput=e=>$('#rateV').textContent=e.target.value+'배';
 $('#saveSet').onclick=()=>{cfg={...cfg,key:$('#key').value.trim(),model:$('#model').value,rate:+$('#rate').value,voice:$('#voice').value,dict:$('#dict').value,think:$('#think').value,prefetch:$('#prefetch').checked,fallback:$('#fallback').value,barge:$('#barge').checked,homeListen:$('#homeListen').checked};LS.set('cfg',cfg);$('#setMsg').textContent='저장했습니다.';fillSet();render()};
@@ -371,7 +371,7 @@ function say(text){
     const parts=forSpeech(text).split(/(?<=[.?!다요죠]\s)|\n+/).map(s=>s.trim()).filter(Boolean),chunks=[];
     for(const p of parts){if(chunks.length&&(chunks[chunks.length-1]+' '+p).length<180)chunks[chunks.length-1]+=' '+p;else chunks.push(p)}
     const v=speechSynthesis.getVoices().find(x=>x.name===cfg.voice)||speechSynthesis.getVoices().find(x=>x.lang.startsWith('ko'));
-    let i=0;speaking=true;curChunk='';if(driving)bargeStart();
+    let i=0;speaking=true;curChunk='';if(driving||hOn)bargeStart();
     const end=()=>{if(g===gen){speaking=false;bargeStop()}res()};
     const next=()=>{if(i>=chunks.length||g!==gen){end();return}
       curChunk=chunks[i];
@@ -384,11 +384,12 @@ function say(text){
 let rec=null;
 /* 읽는 중 명령 듣기(실험) */
 let speaking=false,curChunk='',pendingCmd=null,bargeRec=null;
-const BARGE=/^(그만|종료|멈춰|다음|넘어가|패스|정답|다시|모범답안|에이아이첨삭|ai첨삭|질문)/i;
-function bargeStart(){if(!SR||!cfg.barge||!running||bargeRec)return;const r=new SR();bargeRec=r;r.lang='ko-KR';r.continuous=false;r.interimResults=false;
+const BARGE=/^(그만|종료|멈춰|정지|다음|넘어가|패스|정답|다시|처음부터|모범답안|에이아이첨삭|ai첨삭|질문|주제|주재|주체|추제|\d+번주제|자료실|설정|문제은행|오답|운전|시작|마이크|듣기|오엑스|ox|단답|사례|논술|서술|논설)/i;
+function bargeStart(){if(!SR||cfg.barge===false||!(running||hOn)||bargeRec)return;const r=new SR();bargeRec=r;r.lang='ko-KR';r.continuous=false;r.interimResults=false;
   r.onresult=e=>{const t=(e.results[0]?.[0]?.transcript||'').trim(),s=dictFix(t).replace(/\s+/g,'');
-    if(s&&s.length<=10&&BARGE.test(s)&&!forSpeech(curChunk).replace(/\s+/g,'').includes(s)){pendingCmd=dictFix(t);speaking=false;bargeStop();gen++;speechSynthesis.cancel()}};
-  r.onend=()=>{if(bargeRec!==r)return;bargeRec=null;if(speaking&&running)setTimeout(bargeStart,150)};
+    if(s&&s.length<=18&&BARGE.test(s)&&!forSpeech(curChunk).replace(/\s+/g,'').includes(forSpeech(s).replace(/\s+/g,''))){speaking=false;bargeStop();gen++;speechSynthesis.cancel();
+      if(running)pendingCmd=dictFix(t);else if(hOn)setTimeout(()=>homeCommand(t),50)}};
+  r.onend=()=>{if(bargeRec!==r)return;bargeRec=null;if(speaking&&(running||hOn))setTimeout(bargeStart,150)};
   r.onerror=()=>{};
   try{r.start()}catch{bargeRec=null}}
 function bargeStop(){const r=bargeRec;bargeRec=null;try{r&&r.abort()}catch{}}
@@ -429,7 +430,7 @@ $('#go').onclick=async()=>{
   const first=speakShow(`${topic.title}, ${type} 문제를 시작합니다. 다음 문제, 정답, 다시, 질문, 그만이라고 말씀하실 수 있습니다.`);
   try{wake=await navigator.wakeLock?.request('screen')}catch{}
   await first;
-  await nextQuestion();
+  if(!pendingCmd)await nextQuestion();
   let silent=0;
   while(running){
     if(pendingCmd){const h=pendingCmd;pendingCmd=null;$('#dHeard').textContent='“'+h+'”';try{await handle(h)}catch(err){if(!running)break;await speakShow('오류가 났습니다. '+(err.message||''))}continue}
@@ -469,7 +470,15 @@ function genQuiz(type,focus){
 JSON만 출력: {"question":"화면용 문제","spoken_question":"음성용 문제(구어체)","answer":"정답 요지","keyIssues":["…"],"points":숫자,"modelAnswer":"화면용 모범답안(소제목 형식, 판례 원문 그대로, 15줄 이내로 간결하게)","spoken_answer":"음성용 정답 해설 3~5문장"}`);
 }
 const KNUM={영:0,공:0,일:1,하나:1,이:2,둘:2,삼:3,셋:3,사:4,넷:4,오:5,육:6,륙:6,칠:7,팔:8,구:9};
-function koNum(t){if(/^\d+$/.test(t))return+t;let n=0,cur=0;for(const ch of t){if(ch==='백'){n+=(cur||1)*100;cur=0}else if(ch==='십'){n+=(cur||1)*10;cur=0}else if(ch in KNUM)cur=KNUM[ch];else return NaN}return n+cur}
+const NATIVE={하나:1,한:1,둘:2,두:2,셋:3,세:3,석:3,넷:4,네:4,넉:4,다섯:5,여섯:6,일곱:7,여덟:8,아홉:9};
+const TOPIC_RE=/^(.*?)(?:주제|주재|주체|추제|쭈제)(?:는|를|은)?(\d+|열?(?:하나|다섯|여섯|일곱|여덟|아홉|한|둘|두|셋|세|석|넷|네|넉)|[일이삼사오육륙칠팔구십백]+|열)(?:번째|번|째)?(.*)$/;
+function parseTopic(s){let m=s.match(TOPIC_RE),pre,raw,rest;
+  if(m){[,pre,raw,rest]=m}else{m=s.match(/^(.*?)(\d+)번?째?(?:주제|주재|주체|추제)(.*)$/);if(!m)return null;[,pre,raw,rest]=m}
+  const n=koNum(raw);if(!Number.isFinite(n)||n<1)return null;
+  pre=pre.replace(/^(이제|그럼|그러면|자|음|어|좀)+/,'').replace(/(의|에서)$/,'');
+  const r=rest,ty=/오엑스|OX|ox|오x/i.test(r)?'OX':/단답/.test(r)?'단답형':/사례|서술/.test(r)?'사례형':/논술|논설/.test(r)?'논술형':'';
+  return{pre,n,raw,rest,ty}}
+function koNum(t){if(/^\d+$/.test(t))return+t;if(t[0]==='열')return 10+(t.length>1?(NATIVE[t.slice(1)]??NaN):0);if(t in NATIVE)return NATIVE[t];let n=0,cur=0;for(const ch of t){if(ch==='백'){n+=(cur||1)*100;cur=0}else if(ch==='십'){n+=(cur||1)*10;cur=0}else if(ch in KNUM)cur=KNUM[ch];else return NaN}return n+cur}
 function topicName(t){const m=String(t.title).match(/^주제\s*(\d+)/);return m?`주제 ${m[1]}`:t.title}
 function findTopicNo(n){const sameBook=topic?topics.filter(t=>t.bookId===topic.bookId):[];
   const hit=xs=>xs.find(t=>t.no===n)||xs.find(t=>new RegExp('^주제\\s*'+n+'(\\D|$)').test(t.title));
@@ -485,11 +494,10 @@ async function switchTopic(t,ty){
 }
 async function handle(heard){
   const s=heard.replace(/\s+/g,'');
-  const tn=s.match(/^주제(\d+|[영공일이삼사오육륙칠팔구십백]+)(?:번)?(.*)$/);
-  if(tn&&s.length<25){const n=koNum(tn[1]);const t=Number.isFinite(n)&&findTopicNo(n);
-    if(!t){await speakShow(`주제 ${tn[1]}을 찾지 못했습니다. 자료실의 주제 번호를 확인해 주세요.`);return}
-    const r=tn[2],ty=/오엑스|OX|ox|오x/i.test(r)?'OX':/단답/.test(r)?'단답형':/사례|서술/.test(r)?'사례형':/논술|논설/.test(r)?'논술형':'';
-    await switchTopic(t,ty);return}
+  const pt=parseTopic(s);
+  if(pt&&pt.pre.length<=3&&s.length<30){const t=findTopicNo(pt.n);
+    if(!t){await speakShow(`주제 ${pt.n}을 찾지 못했습니다. 자료실의 주제 번호를 확인해 주세요.`);return}
+    await switchTopic(t,pt.ty);return}
   if(/^(처음부터다시|다시풀기|기록지워|풀이기록지워|초기화)/.test(s)&&s.length<15){resetSolved(topic.id,type);history=[];useBankNow=$('#useBank').checked;await speakShow(`${topicName(topic)}의 ${type} 풀이 기록을 지웠습니다. 처음부터 다시 냅니다.`);await nextQuestion();return}
   if(/^(그만|종료|멈춰|정지|끝내)/.test(s)&&s.length<10){await speakShow('수고하셨습니다. 종료합니다.');stopDrive();return}
   if(/^다시(읽어|말해|한번)?/.test(s)&&s.length<10){await speakShow(lastSpoken);return}
@@ -551,14 +559,14 @@ function goTab(v){document.querySelector(`nav button[data-v="${v}"]`)?.click()}
 function homeCommand(raw){
   const heard=dictFix(raw),s=heard.replace(/\s+/g,'');if(!s)return false;
   if(/^(마이크|듣기)(꺼|끄|중지|그만)|^그만들어/.test(s)){hOff();hToast('음성 명령을 껐습니다. 🎤를 누르면 다시 켜집니다.');return true}
-  const tn=s.match(/주제(\d+|[영공일이삼사오육륙칠팔구십백]+)(?:번)?(.*)$/);
-  if(tn){const n=koNum(tn[1]);const pre=s.slice(0,s.indexOf('주제'));const gs=topicGroups();
+  const pt=parseTopic(s);
+  if(pt){const n=pt.n,pre=pt.pre,tn=[null,String(n),pt.rest];const gs=topicGroups();
     let g=null;if(pre.length>=2)g=gs.find(x=>{const tt=x.title.replace(/\s+/g,'');return tt.includes(pre)||pre.includes(tt)});
-    if(pre.length>=2&&!g){hSay(`${pre} 교재를 찾지 못했습니다.`);return true}
+    if(pre.length>=4&&!g){hSay(`${pre} 교재를 찾지 못했습니다.`);return true}
     if(!g)g=gs.find(x=>x.id===$('#dBookSel').value)||gs[0];
     const t=g&&Number.isFinite(n)&&(g.ts.find(x=>x.no===n)||g.ts.find(x=>new RegExp('^주제\\s*'+n+'(\\D|$)').test(x.title)));
     if(!t){hSay(`${g?g.title+'에서 ':''}주제 ${tn[1]}을 찾지 못했습니다.`);return true}
-    const r=tn[2],ty=/오엑스|OX|ox|오x/i.test(r)?'OX':/단답/.test(r)?'단답형':/사례|서술/.test(r)?'사례형':/논술|논설/.test(r)?'논술형':'';
+    const r=tn[2],ty=pt.ty;
     if(ty){type=ty;$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.t===type))}
     $('#dTopicSel').value=t.id;const m=LS.get('dLast',{});m[t.bookId||'_']=t.id;LS.set('dLast',m);LS.set('dBook',t.bookId||'_');pickScroll=true;goTab('drive0');render();
     if(/시작|풀자|풀어|출발/.test(r)){startDriveSoon(`${t.title}, ${type}`);return true}
