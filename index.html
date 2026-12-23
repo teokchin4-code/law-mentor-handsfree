@@ -140,7 +140,7 @@ body.typeview #go{display:none}body.typeview #goType{background:var(--acc);color
   <div id="tBox" class="hide">
     <div class="row hide" id="tOX"><button data-ta="O">⭕ O</button><button data-ta="X">❌ X</button></div>
     <textarea id="tAns" rows="2" placeholder="답을 입력하세요 (Enter 제출, Shift+Enter 줄바꿈)"></textarea>
-    <div class="row"><button id="tSend">제출</button><button data-tc="정답">정답 보기</button><button data-tc="다음">다음 문제</button><button data-tc="AI 첨삭">AI 첨삭</button><button data-tc="처음부터 다시">처음부터 다시</button></div>
+    <div class="row"><button id="tSend">제출</button><button data-tc="정답">정답 보기</button><button data-tc="다음">다음 문제</button><button data-tc="정답 인정">⭕ 정답으로 인정</button><button data-tc="AI 첨삭">AI 첨삭</button><button data-tc="처음부터 다시">처음부터 다시</button></div>
   </div>
   <button id="dStop">■ 정지</button>
 </div>
@@ -225,7 +225,7 @@ async function render(){
   $('#bookList').innerHTML=books.map(b=>`<div class="card"><div class="row"><div style="flex:1"><b>${esc(b.title)}</b><div class="sub">${b.pages.length}${b.unit==='문제'?'문제':'쪽'}</div></div><button data-db="${esc(b.id)}">삭제</button></div>
    <div class="grid3"><div><label>시작 쪽(교재)</label><input type="number" inputmode="numeric" data-f value="1"></div><div><label>끝 쪽(교재)</label><input type="number" inputmode="numeric" data-z value="${b.pages.length}"></div><div><label>보정(PDF−교재)</label><input type="number" inputmode="numeric" data-o value="${b.offset||0}"></div></div>
    <label>주제명</label><div class="row"><input data-n style="flex:1" placeholder="예: 뇌물죄의 공동정범"><button class="pri" data-mk="${esc(b.id)}">주제 만들기</button></div><div class="pv hide" data-pv></div></div>`).join('')||'<p class="sub">아직 교재가 없습니다.</p>';
-  $('#wrongList').innerHTML=wrong.length?wrong.slice().reverse().map(w=>`<div class="card"><div class="sub">${esc(w.topicTitle)} · ${esc(w.quiz.type)} · ${esc(w.score||'')}</div><div class="msg">${esc(w.quiz.question)}</div><details><summary class="sub">내 답과 첨삭</summary><div class="pv">${esc(w.mine)}</div><div class="msg" style="margin-top:6px">${esc(w.feedback)}</div></details><button data-dw="${esc(w.id)}" style="margin-top:6px">삭제</button></div>`).join(''):'<p class="sub">60% 미만으로 채점된 문제가 여기에 모입니다.</p>';
+  $('#wrongList').innerHTML=wrong.length?wrong.slice().reverse().map(w=>`<div class="card"><div class="sub">${esc(w.topicTitle)} · ${esc(w.quiz.type)} · ${esc(w.score||'')}</div><div class="msg">${esc(w.quiz.question)}</div><details><summary class="sub">내 답과 첨삭</summary><div class="pv">${esc(w.mine)}</div><div class="msg" style="margin-top:6px">${esc(w.feedback)}</div></details>${w.quiz.id&&!/^\(/.test(w.mine||'')?`<button data-ow="${esc(w.id)}" style="margin-top:6px;margin-right:6px">⭕ 정답으로 인정</button>`:''}<button data-dw="${esc(w.id)}" style="margin-top:6px">삭제</button></div>`).join(''):'<p class="sub">60% 미만으로 채점된 문제가 여기에 모입니다.</p>';
 }
 $('#lib').addEventListener('input',async e=>{const c=e.target.closest('.card');if(!c||!c.querySelector('[data-mk]'))return;const b=await getBook(c.querySelector('[data-mk]').dataset.mk);const off=+c.querySelector('[data-o]').value||0,a=+c.querySelector('[data-f]').value,z=+c.querySelector('[data-z]').value||a,pv=c.querySelector('[data-pv]');if(!a){pv.classList.add('hide');return}pv.classList.remove('hide');const pa=a+off,pz=z+off;pv.textContent=pa<1||pz>b.pages.length||pz<pa?`범위 오류 (PDF ${pa}~${pz}쪽 / 전체 ${b.pages.length}쪽)`:`[${a}쪽 시작] ${(b.pages[pa-1]||'').slice(0,160)}\n…\n[${z}쪽 끝] …${(b.pages[pz-1]||'').slice(-160)}`});
 $('#topicList').addEventListener('toggle',e=>{const d=e.target.closest&&e.target.closest('[data-bk]');if(!d)return;const o=LS.get('libOpen',{});o[d.dataset.bk]=d.open;LS.set('libOpen',o)},true);
@@ -237,7 +237,7 @@ $('#lib').addEventListener('click',async e=>{
     if(!n||!a||pa<1||pz>b.pages.length||pz<pa){c.querySelector('[data-pv]').classList.remove('hide');c.querySelector('[data-pv]').textContent=n?`쪽 범위가 맞지 않습니다. 위의 시작 쪽·끝 쪽 칸에 1~${b.pages.length} 사이 숫자를 넣어 주세요 (보정은 보통 0).`:'주제명을 넣어 주세요.';return}
     b.offset=off;await putBook(b);topics.push({id:uid(),title:n,bookId:b.id,bookTitle:b.title,from:pa,to:pz});LS.set('topics',topics);render()}
 });
-$('#wrongList').addEventListener('click',e=>{const d=e.target.closest('[data-dw]');if(d){wrong=wrong.filter(w=>w.id!==d.dataset.dw);LS.set('wrong',wrong);render()}});
+$('#wrongList').addEventListener('click',e=>{const o=e.target.closest('[data-ow]');if(o){const w=wrong.find(x=>x.id===o.dataset.ow);if(w){acceptAsCorrect(w.quiz,w.mine);render()}return}const d=e.target.closest('[data-dw]');if(d){wrong=wrong.filter(w=>w.id!==d.dataset.dw);LS.set('wrong',wrong);render()}});
 
 /* ---------- PDF ---------- */
 async function pageText(doc,i){const p=await doc.getPage(i);const tc=await p.getTextContent();let s='',y=null;for(const it of tc.items){const ny=it.transform?.[5];if(y!==null&&ny!==undefined&&Math.abs(ny-y)>2&&!s.endsWith('\n'))s+='\n';s+=it.str;if(it.hasEOL)s+='\n';if(ny!==undefined)y=ny}return clean(s).trim()}
@@ -347,8 +347,21 @@ function localGrade(q,a){
   const na=norm(a);const cands=[q.answer,...(q.accept||[])].map(norm).filter(x=>x.length>=1);
   if(cands.some(c=>na.includes(c)||(na.length>=2&&c.includes(na)&&na.length>=c.length*.6)))return{ok:true};
   const kw=(q.keywords||[]).map(norm).filter(Boolean);if(kw.length&&kw.filter(k=>na.includes(k)).length>=Math.ceil(kw.length*.67))return{ok:true};
+  const NEG=/아니|않|없(다|음|는)|못(한|하)/,negA=NEG.test(a);
+  if(answerAlts(q.answer).some(c=>{const n=norm(c);return n.length>=2&&na.includes(n)&&(!negA||NEG.test(c))}))return{ok:true,alt:true};
   return{ok:false};
 }
+/* 정답 칸의 괄호·'또는' 안에 적힌 다른 표현도 정답으로 본다 (예: 말소를 구하는 자(등기명의인의 상대방 또는 무효를 주장하는 자)) */
+function answerAlts(ans){ans=String(ans||'');const out=[];
+  const outer=ans.replace(/[(（\[][^)）\]]*[)）\]]/g,' ').trim();if(outer&&outer!==ans.trim())out.push(outer);
+  const inner=[...ans.matchAll(/[(（\[]([^)）\]]*)[)）\]]/g)].map(m=>m[1]);
+  [outer,...inner].forEach((part,i)=>{for(const alt of part.split(/\s*(?:또는|혹은|내지|,|·|\/)\s*/)){const t=alt.trim();if(!t)continue;out.push(t);
+    const w=t.split(/\s+/);if(i>0&&w.length>1){const head=w[w.length-1].replace(/(이|가|은|는|을|를)$/,'');if(head.length>=2)out.push(head)}}});
+  return [...new Set(out)].filter(x=>x.replace(/\s/g,'').length>=2)}
+/* 앱 채점이 억울하게 틀렸을 때: 정답으로 인정하고 오답노트에서 빼고, 내 답을 그 문항의 인정 표현에 추가 */
+function acceptAsCorrect(q,mine){if(!q)return false;const b=bank.find(x=>x.id===q.id);
+  if(b){b.ok=(b.ok||0)+1;mine=String(mine||'').trim();if(mine&&/단답/.test(q.type)&&!/^\(/.test(mine)){b.accept=[...new Set([...(b.accept||[]),mine])];q.accept=b.accept}saveBank()}
+  wrong=wrong.filter(w=>w.quiz.question!==q.question);LS.set('wrong',wrong);q.lastWrong=false;return true}
 function essayCheck(q,a){
   const na=norm(a);
   let iss=(q.issues||[]).filter(x=>x&&x.issue);
@@ -433,6 +446,7 @@ async function speakShow(spoken,written){lastSpoken=spoken;if(textMode){show(wri
 function tRefresh(){if(!textMode)return;const pend=quiz&&!quiz.answered;state(pend?`✍️ ${quiz.type} 답을 입력하세요`:'다음 문제나 질문을 입력하세요');
   $('#tOX').classList.toggle('hide',!(pend&&quiz.type==='OX'));$('#tAns').placeholder=pend?(/사례|논술/.test(quiz.type)?'답안을 쓰세요 (Ctrl+Enter 제출)':'답을 입력하세요 (Enter 제출)'):'궁금한 점을 입력하면 AI가 답합니다 (Enter)';
   document.querySelectorAll('#tBox [data-tc="AI 첨삭"]').forEach(b=>b.classList.toggle('hide',!(quiz&&quiz.answered&&quiz.lastAns&&cfg.key)));
+  document.querySelectorAll('#tBox [data-tc="정답 인정"]').forEach(b=>b.classList.toggle('hide',!(quiz&&quiz.answered&&quiz.lastWrong&&quiz.id)));
   document.querySelectorAll('#tBox [data-tc="처음부터 다시"]').forEach(b=>b.classList.toggle('hide',!!quiz));
   document.querySelectorAll('#tBox [data-tc="정답"]').forEach(b=>b.classList.toggle('hide',!pend))}
 async function tRun(fn){if(tBusy)return;tBusy=true;document.querySelectorAll('#tBox button').forEach(b=>b.disabled=true);state('🤔 처리 중');
@@ -542,6 +556,7 @@ async function handle(heard){
   const fm=heard.match(/^(.+?)(?:에\s*대해서?|에\s*관해서?|관련해서?|로|으로)?\s*문제\s*(?:좀|하나)?\s*(?:내|출제|만들)/);
   if(fm&&!tm&&s.length<50){await nextQuestion(fm[1].trim());return}
   if(quiz&&!quiz.answered&&/^(정답|답알려|답이뭐|모르겠)/.test(s)&&s.length<15){quiz.answered=true;markBank(quiz,false);saveWrong(quiz,'(정답 보기)',quiz.modelAnswer||quiz.answer,`0 / ${quiz.points||''}`);await speakShow(`정답입니다. ${quiz.spoken_answer||quiz.answer} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`정답·해설\n\n${quiz.modelAnswer||quiz.answer}`);return}
+  if(quiz&&quiz.answered&&quiz.lastWrong&&/^(정답(으로)?(인정|처리)|맞(게|은걸로|는걸로|다고)(해|처리|쳐)|인정해)/.test(s)&&s.length<20){acceptAsCorrect(quiz,quiz.lastAns);await speakShow('정답으로 인정했습니다. 오답노트에서 뺐고, 다음부터 같은 답은 정답으로 채점합니다. 다음 문제를 원하시면 다음이라고 말씀하세요.','⭕ 정답으로 인정했습니다.\n내 답: '+(quiz.lastAns||'')+'\n오답노트에서 뺐고, 다음부터 같은 답은 정답으로 채점합니다.');return}
   if(quiz&&quiz.answered&&quiz.lastAns&&/(에이아이|ai|정밀|자세히|자세한)첨삭|^첨삭해/i.test(s)&&s.length<20){if(!cfg.key){await speakShow('에이아이 첨삭은 설정에 API 키가 있어야 합니다.');return}await grade(quiz.lastAns,true);return}
   if(quiz&&/^모범답안/.test(s)&&s.length<15){await speakShow(`모범답안입니다. ${quiz.spoken_answer||quiz.answer}`,`📝 모범답안\n${quiz.modelAnswer||quiz.answer}`);return}
   if(/^질문/.test(s)||!quiz||quiz.answered){await ask(heard.replace(/^\s*질문\s*[,.]?\s*/,''));return}
@@ -565,8 +580,9 @@ async function grade(ans,force){
     await speakShow(sp,written);return}
   if(!force&&quiz.id&&/OX|단답/.test(quiz.type)){const g=localGrade(quiz,a);
     if(g.ok||!cfg.key||!cfg.bankAI){quiz.answered=true;markBank(quiz,g.ok);
+      quiz.lastWrong=!g.ok;
       if(g.ok){if(quiz.retry){wrong=wrong.filter(w=>w.quiz.question!==quiz.question);LS.set('wrong',wrong)}await speakShow(`정답입니다. ${quiz.spoken_answer||''} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`⭕ 정답\n내 답: ${a}\n\n${quiz.modelAnswer||quiz.answer}`)}
-      else{saveWrong(quiz,a,quiz.modelAnswer||quiz.answer,`0 / ${quiz.points||''}`);await speakShow(`아쉽지만 틀렸습니다. ${quiz.type==='OX'?`정답은 ${quiz.answer==='O'?'오':'엑스'}입니다.`:`정답은 ${quiz.answer}입니다.`} ${quiz.spoken_answer||''} 다음 문제를 원하시면 다음이라고 말씀하세요.`,`❌ 오답\n내 답: ${a}\n정답: ${quiz.answer}\n\n${quiz.modelAnswer||''}`)}
+      else{saveWrong(quiz,a,quiz.modelAnswer||quiz.answer,`0 / ${quiz.points||''}`);await speakShow(`아쉽지만 틀렸습니다. ${quiz.type==='OX'?`정답은 ${quiz.answer==='O'?'오':'엑스'}입니다.`:`정답은 ${quiz.answer}입니다.`} ${quiz.spoken_answer||''} ${quiz.type==='OX'?'':'같은 뜻으로 답하셨다면 정답 인정이라고 말씀하세요. '}다음 문제를 원하시면 다음이라고 말씀하세요.`,`❌ 오답\n내 답: ${a}\n정답: ${quiz.answer}${quiz.type==='OX'?'':'\n(같은 뜻이면 [⭕ 정답으로 인정]을 누르세요)'}\n\n${quiz.modelAnswer||''}`)}
       return}}
   state('🤔 채점 중');show('내 답: '+a);
   const r=await gem(topic,`다음 문제에 대한 내 답을 채점하고 부족한 부분을 지적하라.
@@ -579,6 +595,7 @@ JSON만 출력: {"score":숫자,"total":${quiz.points||10},"written":"화면용 
   const pct0=(+r.score||0)/(+r.total||quiz.points||10);if(!quiz.answered)markBank(quiz,pct0>=.6);
   quiz.answered=true;
   const pct=(+r.score||0)/(+r.total||quiz.points||10);
+  quiz.lastWrong=pct<.6;
   if(pct<.6)saveWrong(quiz,a,r.written,`${r.score} / ${r.total}`);else if(quiz.retry){wrong=wrong.filter(w=>w.quiz.question!==quiz.question);LS.set('wrong',wrong)}
   await speakShow(`${r.total}점 만점에 ${r.score}점입니다. ${r.spoken} 다음 문제를 원하시면 다음, 궁금한 점은 질문이라고 말씀하세요.`,r.written);
 }
