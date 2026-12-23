@@ -41,6 +41,7 @@ main{max-width:760px;margin:auto;padding:16px}
 .tlist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .tlist .ti{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer;min-height:44px}
 .tlist .ti:last-child{border-bottom:0}.tlist .ti .tt{flex:1}.tlist .ti .tg{font-size:14px;color:var(--mut);white-space:nowrap}
+.tlist .tgrp{display:flex;gap:10px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);cursor:pointer;min-height:48px;font-weight:700;background:var(--bg)}.tlist .tgrp.open{position:sticky;top:0;z-index:1}.tlist .tgrp .tt{flex:1}.tlist .tgrp .tg{font-size:14px;color:var(--mut);font-weight:400;white-space:nowrap}.tlist .tgrp.cur:not(.open){border-left:4px solid var(--acc)}.tlist .tgrp.open~.ti{padding-left:28px}
 .tlist .ti.on{background:var(--ink);color:var(--bg)}.tlist .ti.on .tg{color:var(--bg)}.tlist .ti.done:not(.on) .tt{color:var(--mut)}
 #go{width:100%;min-height:96px;font-size:26px;margin-top:18px;border-radius:18px}
 /* drive screen */
@@ -179,7 +180,9 @@ $('#dTopicSel').onchange=()=>render();
 let pickScroll=true;
 $('#dBookSel').onchange=e=>{const g=topicGroups().find(x=>x.id===e.target.value);if(!g)return;LS.set('dBook',g.id);const last=LS.get('dLast',{})[g.id];
   $('#dTopicSel').value=(g.ts.find(t=>t.id===last)||g.ts[0]).id;pickScroll=true;render()};
-$('#dTopicList').addEventListener('click',e=>{const it=e.target.closest('[data-tid]');if(!it)return;const t=topics.find(x=>x.id===it.dataset.tid);if(!t)return;
+let openGrp={};
+$('#dTopicList').addEventListener('click',e=>{const gr=e.target.closest('[data-grp]');if(gr){openGrp.k=openGrp.k===gr.dataset.grp?'':gr.dataset.grp;render();const L=$('#dTopicList'),h=L.querySelector(`[data-grp="${CSS.escape(gr.dataset.grp)}"]`);if(h){let y=0;for(let c=L.firstElementChild;c&&c!==h;c=c.nextElementSibling)y+=c.offsetHeight;L.scrollTop=y}return}
+  const it=e.target.closest('[data-tid]');if(!it)return;const t=topics.find(x=>x.id===it.dataset.tid);if(!t)return;
   $('#dTopicSel').value=t.id;const m=LS.get('dLast',{});m[t.bookId||'_']=t.id;LS.set('dLast',m);render()});
 function renderPicker(){
   const sel=$('#dTopicSel'),cur=sel.value;sel.innerHTML=topicOptions();
@@ -189,11 +192,18 @@ function renderPicker(){
   sel.value=t.id;const g=gs.find(x=>x.id===(t.bookId||'_'))||gs[0];
   $('#dBookSel').innerHTML=gs.map(x=>`<option value="${esc(x.id)}">${esc(x.title)} (주제 ${x.ts.length}개)</option>`).join('');$('#dBookSel').value=g.id;
   let doneN=0;
-  $('#dTopicList').innerHTML=g.ts.map(x=>{const xs=bankFor(x.id,type),left=xs.filter(b=>!b.seen).length,done=xs.length&&!left;if(done)doneN++;
+  const rows=g.ts.map((x,i)=>{const xs=bankFor(x.id,type),left=xs.filter(b=>!b.seen).length,done=xs.length&&!left;if(done)doneN++;
     const tag=!xs.length?'문제은행 없음':done?'✅ 다 풂':`안 푼 ${left} / ${xs.length}`;
-    return`<div class="ti${x.id===t.id?' on':''}${done?' done':''}" data-tid="${esc(x.id)}"><span class="tt">${esc(x.title)}</span><span class="tg">${tag}</span></div>`}).join('');
+    return{x,i,done,n:xs.length,left,html:`<div class="ti${x.id===t.id?' on':''}${done?' done':''}" data-tid="${esc(x.id)}"><span class="tt">${esc(x.title)}</span><span class="tg">${tag}</span></div>`}});
+  if(rows.length<=20){$('#dTopicList').innerHTML=rows.map(r=>r.html).join('')}
+  else{/* 주제가 많으면 10개씩 묶음 → 펼친 묶음만 보임 */
+    const no=r=>+r.x.no||r.i+1,grp=r=>Math.floor((no(r)-1)/10),curG=grp(rows.find(r=>r.x.id===t.id)||rows[0]);
+    const key=g.id+'|'+curG;if(openGrp.cur!==key)openGrp={k:key,cur:key};
+    const chunks=new Map();rows.forEach(r=>{const k=grp(r);if(!chunks.has(k))chunks.set(k,[]);chunks.get(k).push(r)});
+    $('#dTopicList').innerHTML=[...chunks].map(([k,rs])=>{const open=openGrp.k===g.id+'|'+k,lo=k*10+1,hi=k*10+10,dn=rs.filter(r=>r.done).length,lf=rs.reduce((a,r)=>a+r.left,0);
+      return`<div class="tgrp${open?' open':''}${k===curG?' cur':''}" data-grp="${esc(g.id+'|'+k)}"><span class="tt">${open?'▾':'▸'} 주제 ${lo}~${hi}</span><span class="tg">${dn===rs.length&&rs.some(r=>r.n)?'✅ 다 풂':`다 푼 주제 ${dn} / ${rs.length}`}</span></div>`+(open?rs.map(r=>r.html).join(''):'')}).join('')}
   $('#dTopicCnt').textContent=`· ${type} 기준 ${g.ts.length}개 중 ${doneN}개 다 풂`;
-  if(pickScroll){pickScroll=false;const L=$('#dTopicList'),on=L.querySelector('.ti.on');if(on)L.scrollTop=on.offsetTop-L.offsetTop-L.clientHeight/3}
+  if(pickScroll){pickScroll=false;const L=$('#dTopicList'),on=L.querySelector('.ti.on');if(on)L.scrollTop+=on.getBoundingClientRect().top-L.getBoundingClientRect().top-L.clientHeight/3}
 }$('#bTopic').onchange=()=>renderBank();
 $('#bAI').onchange=e=>{cfg.bankAI=e.target.checked;LS.set('cfg',cfg)};
 $('#bSkip').onchange=e=>{cfg.skipSolved=e.target.checked;LS.set('cfg',cfg)};
