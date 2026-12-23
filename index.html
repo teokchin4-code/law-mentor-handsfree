@@ -53,14 +53,15 @@ main{max-width:760px;margin:auto;padding:16px}
 #tBox .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#tBox button{min-height:52px;font-size:18px;border-radius:12px;border:0;padding:0 16px;background:#3a2a2e;color:#fff;flex:1}
 #tBox #tSend{background:#b3263b;font-weight:700}#tOX button{font-size:26px;font-weight:700}
 #drive.typing #dState{font-size:22px;font-family:inherit}#drive.typing #dStop{min-height:52px;font-size:18px}
-.goRow{display:flex;gap:10px}.goRow .pri{flex:2}.goRow #goType{flex:1;min-height:64px;font-size:20px;border-radius:16px}
+.goRow{display:flex;gap:10px;position:sticky;bottom:0;z-index:4;background:var(--bg);padding:10px 86px 10px 0;margin:0 0 8px;box-shadow:0 -8px 12px -8px rgba(0,0,0,.15)}
+body.typeview #go{display:none}body.typeview #goType{background:var(--acc);color:#fff;font-weight:700;min-height:84px;font-size:24px}.goRow .pri{flex:2}.goRow #goType{flex:1;min-height:64px;font-size:20px;border-radius:16px}
 #dStop{min-height:84px;font-size:24px;background:#b3263b;border:0;color:#fff;border-radius:18px}
 .msg{white-space:pre-wrap;font-size:15px}
 </style>
 </head>
 <body>
 <header><h1>법률멘토 핸즈프리</h1>
-<nav><button data-v="drive0" class="on">운전 모드</button><button data-v="lib">자료실</button><button data-v="bank">문제은행</button><button data-v="wrong">오답노트</button><button data-v="set">설정</button></nav></header>
+<nav><button data-v="drive0" class="on">운전 모드</button><button data-v="type0">⌨ 타이핑 풀기</button><button data-v="lib">자료실</button><button data-v="bank">문제은행</button><button data-v="wrong">오답노트</button><button data-v="set">설정</button></nav></header>
 <main>
 <section id="drive0">
   <div id="needKey" class="warn hide">먼저 <b>설정</b>에서 Gemini API 키를 넣어 주세요.</div>
@@ -171,7 +172,7 @@ const bankReady=kvTx('readonly',s=>s.get('bank')).then(v=>{if(Array.isArray(v))b
 const putBook=b=>tx('readwrite',s=>s.put(b));const getBook=id=>tx('readonly',s=>s.get(id));const allBooks=()=>tx('readonly',s=>s.getAll());const delBook=id=>tx('readwrite',s=>s.delete(id));
 
 /* ---------- tabs ---------- */
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));for(const id of['drive0','lib','bank','wrong','set'])$('#'+id).classList.toggle('hide',id!==b.dataset.v);render()});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));const v=b.dataset.v==='type0'?'drive0':b.dataset.v;document.body.classList.toggle('typeview',b.dataset.v==='type0');for(const id of['drive0','lib','bank','wrong','set'])$('#'+id).classList.toggle('hide',id!==v);render()});
 $('#seg').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;type=b.dataset.t;$('#seg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()};
 $('#dTopicSel').onchange=()=>render();
 let pickScroll=true;
@@ -584,7 +585,7 @@ JSON만 출력: {"score":숫자,"total":${quiz.points||10},"written":"화면용 
 function saveWrong(q,mine,feedback,score){const{answered,retry,...quiz}=q;wrong=wrong.filter(w=>w.quiz.question!==quiz.question);wrong.push({id:uid(),topicId:topic.id,topicTitle:topic.title,quiz,mine,feedback,score,t:Date.now()});LS.set('wrong',wrong)}
 
 /* ---------- home voice commands ---------- */
-const TABS=[[/운전/, 'drive0','운전 모드로'],[/자료실|교재/, 'lib','자료실로'],[/문제은행/, 'bank','문제은행으로'],[/오답/, 'wrong','오답노트로'],[/설정/, 'set','설정으로']];
+const TABS=[[/타이핑|키보드/, 'type0','타이핑 풀기로'],[/운전/, 'drive0','운전 모드로'],[/자료실|교재/, 'lib','자료실로'],[/문제은행/, 'bank','문제은행으로'],[/오답/, 'wrong','오답노트로'],[/설정/, 'set','설정으로']];
 let hRec=null,hTimer=null;
 function hToast(t,ms=4000){const el=$('#hToast');el.textContent=t;el.classList.remove('hide');clearTimeout(hTimer);hTimer=setTimeout(()=>el.classList.add('hide'),ms)}
 const canSpeak=()=>!navigator.userActivation||navigator.userActivation.hasBeenActive;
