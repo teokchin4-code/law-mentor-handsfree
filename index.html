@@ -49,6 +49,11 @@ main{max-width:760px;margin:auto;padding:16px}
 #dTopic{color:#c9b9bd;font-size:16px}
 #dText{flex:1;overflow:auto;font-size:clamp(20px,5vw,26px);line-height:1.5;white-space:pre-wrap}
 #dHeard{font-size:20px;color:#ffd1d8;min-height:30px}
+#tBox textarea{width:100%;font-size:20px;border-radius:12px;padding:12px;border:0;min-height:56px;resize:vertical;box-sizing:border-box}
+#tBox .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}#tBox button{min-height:52px;font-size:18px;border-radius:12px;border:0;padding:0 16px;background:#3a2a2e;color:#fff;flex:1}
+#tBox #tSend{background:#b3263b;font-weight:700}#tOX button{font-size:26px;font-weight:700}
+#drive.typing #dState{font-size:22px;font-family:inherit}#drive.typing #dStop{min-height:52px;font-size:18px}
+.goRow{display:flex;gap:10px}.goRow .pri{flex:2}.goRow #goType{flex:1;min-height:64px;font-size:20px;border-radius:16px}
 #dStop{min-height:84px;font-size:24px;background:#b3263b;border:0;color:#fff;border-radius:18px}
 .msg{white-space:pre-wrap;font-size:15px}
 </style>
@@ -66,7 +71,7 @@ main{max-width:760px;margin:auto;padding:16px}
   <label>주제 <span class="sub" id="dTopicCnt"></span></label><select id="dTopicSel" class="hide"></select><div id="dTopicList" class="tlist"></div>
   <label><input type="checkbox" id="useBank" style="width:auto"> 문제은행에서 출제 <span id="bankInfo"></span></label>
   <label><input type="checkbox" id="useWrong" style="width:auto"> 오답노트 문제부터 다시 풀기</label>
-  <button class="pri" id="go">▶ 운전 모드 시작</button>
+  <div class="goRow"><button class="pri" id="go">▶ 운전 모드 시작</button><button id="goType">⌨ 타이핑으로 풀기</button></div>
   <div class="card"><b>말로 하는 명령</b>
   <div class="sub">문제를 읽어 주면 바로 답을 말씀하세요. 길게 답할 때는 끝에 “이상”이라고 하시면 바로 채점합니다.<br>
   “주제 10” · “주제 3 OX” · “처음부터 다시” · “다음 문제” · “정답” · “다시” · “모범답안” · “AI 첨삭” · “사례형으로 바꿔” · “뇌물죄로 문제 내줘” · “질문, 제3자뇌물수수죄 요건이 뭐야?” · “그만”</div></div>
@@ -131,6 +136,11 @@ main{max-width:760px;margin:auto;padding:16px}
 <button id="hMic" title="말로 이동">🎤</button><div id="hToast" class="hide"></div><div id="hTap" class="hide"></div>
 <div id="drive" class="hide">
   <div id="dTopic"></div><div id="dState">준비</div><div id="dHeard"></div><div id="dText"></div>
+  <div id="tBox" class="hide">
+    <div class="row hide" id="tOX"><button data-ta="O">⭕ O</button><button data-ta="X">❌ X</button></div>
+    <textarea id="tAns" rows="2" placeholder="답을 입력하세요 (Enter 제출, Shift+Enter 줄바꿈)"></textarea>
+    <div class="row"><button id="tSend">제출</button><button data-tc="정답">정답 보기</button><button data-tc="다음">다음 문제</button><button data-tc="AI 첨삭">AI 첨삭</button><button data-tc="처음부터 다시">처음부터 다시</button></div>
+  </div>
   <button id="dStop">■ 정지</button>
 </div>
 
@@ -154,7 +164,9 @@ function idbNote(m){let el=document.getElementById('idbNote');if(!el){el=documen
 const idbTimeout=(p,ms=8000)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('저장소가 응답하지 않습니다. 다른 핸즈프리 앱 탭을 모두 닫고 이 탭을 새로고침한 뒤 다시 가져와 주세요.')),ms))]);
 const tx=async(mode,fn)=>{const db=await idb;return new Promise((res,rej)=>{const t=db.transaction('books',mode),st=t.objectStore('books');const r=fn(st);t.oncomplete=()=>res(r?.result);t.onerror=()=>rej(t.error)})};
 const kvTx=async(mode,fn)=>{const db=await idb;return new Promise((res,rej)=>{const t=db.transaction('kv',mode),st=t.objectStore('kv');const r=fn(st);t.oncomplete=()=>res(r?.result);t.onerror=()=>rej(t.error)})};
-let bankTimer=null;function saveBank(){clearTimeout(bankTimer);bankTimer=setTimeout(()=>kvTx('readwrite',s=>s.put(bank,'bank')).catch(e=>alert('문제은행을 저장하지 못했습니다: '+e.message)),300)}
+let bankTimer=null;function saveBankNow(){clearTimeout(bankTimer);bankTimer=null;return kvTx('readwrite',s=>s.put(bank,'bank'))}
+function saveBank(){clearTimeout(bankTimer);bankTimer=setTimeout(()=>saveBankNow().catch(e=>alert('문제은행을 저장하지 못했습니다: '+e.message)),300)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&bankTimer)saveBankNow().catch(()=>{})});
 const bankReady=kvTx('readonly',s=>s.get('bank')).then(v=>{if(Array.isArray(v))bank=v;else if(bank.length)kvTx('readwrite',s=>s.put(bank,'bank'));try{localStorage.removeItem('hf_bank')}catch{}render()}).catch(()=>{});
 const putBook=b=>tx('readwrite',s=>s.put(b));const getBook=id=>tx('readonly',s=>s.get(id));const allBooks=()=>tx('readonly',s=>s.getAll());const delBook=id=>tx('readwrite',s=>s.delete(id));
 
@@ -415,7 +427,29 @@ function listen(endSilence){
 let useBankNow=false,pre=null,running=false,driving=false,ctl=null,wake=null,topic=null,quiz=null,lastSpoken='',history=[],wrongQueue=[];
 function state(s,cls){$('#dState').textContent=s;$('#dState').className=cls||''}
 function show(t){$('#dText').textContent=t}
-async function speakShow(spoken,written){lastSpoken=spoken;show(written||spoken);state('🔊 읽는 중');await say(spoken)}
+let textMode=false,tBusy=false;
+async function speakShow(spoken,written){lastSpoken=spoken;if(textMode){show(written||spoken.replace(/(다음 문제를 원하시면 )?다음이라고 말씀하세요\.?|라고 말씀하세요\.?/g,'').trim());tRefresh();return}show(written||spoken);state('🔊 읽는 중');await say(spoken)}
+function tRefresh(){if(!textMode)return;const pend=quiz&&!quiz.answered;state(pend?`✍️ ${quiz.type} 답을 입력하세요`:'다음 문제나 질문을 입력하세요');
+  $('#tOX').classList.toggle('hide',!(pend&&quiz.type==='OX'));$('#tAns').placeholder=pend?(/사례|논술/.test(quiz.type)?'답안을 쓰세요 (Ctrl+Enter 제출)':'답을 입력하세요 (Enter 제출)'):'궁금한 점을 입력하면 AI가 답합니다 (Enter)';
+  document.querySelectorAll('#tBox [data-tc="AI 첨삭"]').forEach(b=>b.classList.toggle('hide',!(quiz&&quiz.answered&&quiz.lastAns&&cfg.key)));
+  document.querySelectorAll('#tBox [data-tc="처음부터 다시"]').forEach(b=>b.classList.toggle('hide',!!quiz));
+  document.querySelectorAll('#tBox [data-tc="정답"]').forEach(b=>b.classList.toggle('hide',!pend))}
+async function tRun(fn){if(tBusy)return;tBusy=true;document.querySelectorAll('#tBox button').forEach(b=>b.disabled=true);state('🤔 처리 중');
+  try{await fn()}catch(err){if(running)show('오류: '+(err.message||err))}tBusy=false;document.querySelectorAll('#tBox button').forEach(b=>b.disabled=false);tRefresh();if(running)$('#tAns').focus()}
+async function tSubmit(v){v=(v??$('#tAns').value).trim();if(!v)return;$('#tAns').value='';$('#dHeard').textContent='내 답: '+v.slice(0,200);
+  await tRun(async()=>{if(quiz&&!quiz.answered)await grade(v);else await ask(v)})}
+$('#tSend').onclick=()=>tSubmit();
+$('#tBox').addEventListener('click',e=>{const a=e.target.closest('[data-ta]');if(a){tSubmit(a.dataset.ta);return}const c=e.target.closest('[data-tc]');if(c){$('#dHeard').textContent='';tRun(()=>handle(c.dataset.tc==='AI 첨삭'?'AI첨삭':c.dataset.tc))}});
+$('#tAns').addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing)return;const long=quiz&&!quiz.answered&&/사례|논술/.test(quiz.type);if(long?(e.ctrlKey||e.metaKey):!e.shiftKey){e.preventDefault();tSubmit()}});
+$('#goType').onclick=async()=>{
+  pre=null;useBankNow=$('#useBank').checked;
+  if(!cfg.key&&!(useBankNow&&(/OX|단답/.test(type)||cfg.freeEssay!==false)))return alert('설정에서 Gemini API 키를 넣어 주세요. (키 없이 쓰려면 문제은행의 OX·단답형을 고르세요)');
+  topic=topics.find(t=>t.id===$('#dTopicSel').value);if(!topic)return alert('자료실에서 주제를 먼저 만들어 주세요.');
+  textMode=true;running=true;driving=false;ctl=new AbortController();gemNoteFn=t=>show(t);quiz=null;history=[];hStopRec();
+  wrongQueue=$('#useWrong').checked?wrong.filter(w=>w.topicId===topic.id).map(w=>w.quiz):[];
+  $('#drive').classList.add('typing');$('#tBox').classList.remove('hide');$('#drive').classList.remove('hide');$('#dTopic').textContent=`⌨ ${topic.title} · ${type}`;$('#dHeard').textContent='';
+  await tRun(()=>nextQuestion());
+};
 function fatal(msg){running=false;state('멈춤');show(msg);speechSynthesis.cancel()}
 $('#go').onclick=async()=>{
   pre=null;
@@ -442,7 +476,7 @@ $('#go').onclick=async()=>{
     try{await handle(heard)}catch(err){if(!running)break;await speakShow('오류가 났습니다. '+(err.message||'')+'. 다시 말씀해 주세요.')}
   }
 };
-function stopDrive(){gen++;running=false;bargeStop();pendingCmd=null;driving=false;ctl?.abort();speechSynthesis.cancel();try{rec&&rec.abort()}catch{}try{wake?.release()}catch{}$('#drive').classList.add('hide');render()}
+function stopDrive(){textMode=false;$('#drive').classList.remove('typing');$('#tBox').classList.add('hide');gen++;running=false;bargeStop();pendingCmd=null;driving=false;ctl?.abort();speechSynthesis.cancel();try{rec&&rec.abort()}catch{}try{wake?.release()}catch{}$('#drive').classList.add('hide');render()}
 $('#dStop').onclick=stopDrive;
 $('#drive').addEventListener('click',e=>{if(e.target.closest('#dStop'))return;if(speaking){speaking=false;bargeStop();gen++;speechSynthesis.cancel()}});
 document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&driving){try{wake=await navigator.wakeLock?.request('screen')}catch{}}});
@@ -582,7 +616,7 @@ let hOn=false;
 function hStopRec(){const r=hRec;hRec=null;try{r&&r.abort()}catch{}}
 function hOff(){hOn=false;hStopRec();$('#hMic').classList.remove('on');$('#hMic').title='말로 이동 (꺼짐)'}
 function hStart(){
-  if(!SR||!hOn||driving||hRec||speaking||document.visibilityState!=='visible')return;
+  if(!SR||!hOn||driving||textMode||hRec||speaking||document.visibilityState!=='visible')return;
   const r=new SR();hRec=r;r.lang='ko-KR';r.continuous=false;r.interimResults=false;
   r.onresult=e=>{const t=(e.results[0]?.[0]?.transcript||'').trim();if(hRec===r)hRec=null;try{r.abort()}catch{}if(t)homeCommand(t);else setTimeout(hStart,250)};
   r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){hOff();hToast('마이크 권한을 허용해 주세요 (주소창 자물쇠 아이콘).')}};
@@ -609,7 +643,7 @@ $('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('#bkMsg').
   try{const d=JSON.parse(await f.text());if(d.app!=='law-mentor-handsfree')throw new Error('이 앱의 백업 파일이 아닙니다');
     for(const b of d.books||[])await idbTimeout(putBook(b));
     const merge=(cur,inc)=>{const m=new Map(cur.map(x=>[x.id,x]));for(const x of inc||[])m.set(x.id,x);return[...m.values()]};
-    topics=merge(topics,d.topics);{const old=new Map(bank.map(x=>[x.id,x]));bank=merge(bank,(d.bank||[]).map(x=>{const o=old.get(x.id);return o&&d.keepProgress?{...x,seen:o.seen||0,ok:o.ok||0}:x}))}wrong=merge(wrong,d.wrong);LS.set('topics',topics);saveBank();LS.set('wrong',wrong);
+    topics=merge(topics,d.topics);{const old=new Map(bank.map(x=>[x.id,x]));bank=merge(bank,(d.bank||[]).map(x=>{const o=old.get(x.id);return o&&d.keepProgress?{...x,seen:o.seen||0,ok:o.ok||0}:x}))}wrong=merge(wrong,d.wrong);LS.set('topics',topics);LS.set('wrong',wrong);$('#bkMsg').textContent=`저장하는 중… (문제은행 ${bank.length}문항)`;await idbTimeout(saveBankNow(),60000);
     if(d.dict&&!cfg.dict){cfg.dict=d.dict;LS.set('cfg',cfg)}srcCache={};
     $('#bkMsg').textContent=`가져오기 완료: 교재 ${(d.books||[]).length} · 주제 ${(d.topics||[]).length} · 문제은행 ${(d.bank||[]).length} · 오답 ${(d.wrong||[]).length}`;render();fillSet()}
   catch(err){$('#bkMsg').textContent='가져오지 못했습니다: '+err.message}
